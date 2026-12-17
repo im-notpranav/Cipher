@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# generated: rebuild with `python data/generate.py`
+data/*.sqlite
+cipher_app.db
+
+node_modules/
+web/dist/
+.env
+.env.*
+!.env.example
