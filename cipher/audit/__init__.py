@@ -65,21 +65,28 @@ class SqliteAuditSink:
     def append(self, draft: AuditDraft) -> AuditEvent:
         with _database(self.path) as db:
             db.execute("BEGIN IMMEDIATE")
-            head = db.execute("SELECT seq,event FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
-            seq, prev = 1, GENESIS_HASH
-            if head:
-                event = _decode(head[1])
-                if event.seq != head[0]:
-                    raise AuditWriteError()
-                seq, prev = event.seq + 1, event.hash
-            uid = uuid4().hex
-            event = AuditEvent(**draft.model_dump(), seq=seq, event_id=uid, prev_hash=prev,
-                               hash=chain_hash(prev, seq, uid, draft))
-            payload = event.model_dump_json()
-            db.execute("INSERT INTO audit VALUES (?,?)", (seq, payload))
-            if db.execute("SELECT event FROM audit WHERE seq=?", (seq,)).fetchone() != (payload,):
+            return self.append_in_transaction(db, draft)
+
+    @_safe
+    def append_in_transaction(self, db: sqlite3.Connection, draft: AuditDraft) -> AuditEvent:
+        if not db.in_transaction or not self.path.samefile(db.execute("PRAGMA database_list").fetchone()[2]):
+            raise AuditWriteError()
+        head = db.execute("SELECT seq,event FROM main.audit ORDER BY seq DESC LIMIT 1").fetchone()
+        seq, prev = 1, GENESIS_HASH
+        if head:
+            event = _decode(head[1])
+            if event.seq != head[0]:
                 raise AuditWriteError()
-            return event
+            seq, prev = event.seq + 1, event.hash
+        uid = uuid4().hex
+        event = AuditEvent(**draft.model_dump(), seq=seq, event_id=uid, prev_hash=prev,
+                           hash=chain_hash(prev, seq, uid, draft))
+        payload = event.model_dump_json()
+        db.execute("INSERT INTO main.audit VALUES (?,?)", (seq, payload))
+        stored = db.execute("SELECT event FROM main.audit WHERE seq=?", (seq,)).fetchone()
+        if not stored or stored[0] != payload:
+            raise AuditWriteError()
+        return event
 
     @_safe
     def verify(self) -> ChainReport:
