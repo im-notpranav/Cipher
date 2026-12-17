@@ -1,0 +1,29 @@
+from sqlglot import exp
+
+from cipher.contracts import DenyReason as D, MaskAction as A
+from .masking import masked
+from .parse import deny
+from .resolve import Plan
+
+
+def rewrite(tree: exp.Expression, plan: Plan, dialect: str) -> str:
+    for source in plan.sources.values():
+        table = source.table
+        fields = []
+        for name, rule in source.fields.items():
+            if name in source.private:
+                fields.append(exp.column(name, quoted=True).as_(source.private[name], quoted=True))
+            elif rule.action in (A.FULL, A.PARTIAL, A.REDACT):
+                fields.append(masked(name, rule, dialect).as_(name, quoted=True))
+        if not fields:
+            deny(D.COLUMN_DENIED)
+        inner = exp.select(*fields).from_(exp.Table(this=exp.to_identifier(table.name, quoted=True)))
+        if dialect == "sqlite" and tree.find(exp.Join):
+            # Prevent flattening so SQLite can index the materialized masked join keys.
+            inner = inner.limit(-1).offset(0)
+        table.replace(inner.subquery(alias=exp.to_identifier(table.alias_or_name, quoted=True)))
+    if plan.threshold:
+        tree.append("expressions", exp.Count(this=exp.Star()))
+        for count in plan.counts:
+            tree.append("expressions", count)
+    return tree.sql(dialect=dialect, comments=False)
