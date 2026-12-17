@@ -9,12 +9,13 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from cipher.contracts.classification import ClassificationRecord, PiiType, ReviewStatus, Sensitivity
 
 
 class MaskAction(StrEnum):
+    """SCRUB and HASH run after fetch. Both require a plain output column."""
     FULL = "FULL"                      # value returned as stored
     SCRUB = "SCRUB"                    # free text: embedded PII replaced with [TYPE] tokens
     PARTIAL = "PARTIAL"                # keep show_first / show_last chars, mask the rest
@@ -55,8 +56,23 @@ class MaskRule(BaseModel):
             raise ValueError("show_first/show_last only apply to PARTIAL")
         return self
 
+    @property
+    def full_mask_through(self) -> int:
+        """Mask the entire value up to and including this length."""
+        return self.show_first + self.show_last
+
     def stricter_than(self, other: MaskRule) -> bool:
         return RESTRICTIVENESS[self.action] > RESTRICTIVENESS[other.action]
+
+
+class _Intersection(MaskRule):
+    """Transient resolved rule. Preserve the short-value protection of both inputs."""
+
+    threshold: int
+
+    @property
+    def full_mask_through(self) -> int:
+        return self.threshold
 
 
 FULL = MaskRule(action=MaskAction.FULL)
@@ -90,6 +106,40 @@ class RolePolicy(BaseModel):
     unreviewed_rule: MaskRule = DENY                     # NEEDS_REVIEW or never classified
     max_rows: int = Field(default=500, ge=1, le=10_000)
 
+    @field_validator("unreviewed_rule")
+    @classmethod
+    def _closed(cls, rule: MaskRule) -> MaskRule:
+        if rule.action != MaskAction.DENY:
+            raise ValueError("Unreviewed columns require DENY")
+        return rule
+
+    @field_validator("allowed_tables", mode="before")
+    @classmethod
+    def _tables(cls, tables: object) -> list[str]:
+        if not isinstance(tables, (list, tuple, set, frozenset)):
+            raise ValueError("Expected table names")
+        return cls._keys(list(tables), 1)
+
+    @field_validator("column_rules", mode="before")
+    @classmethod
+    def _columns(cls, rules: object) -> dict[str, object]:
+        if not isinstance(rules, dict):
+            raise ValueError("Expected column rules")
+        return dict(zip(cls._keys(list(rules), 2), rules.values(), strict=True))
+
+    @staticmethod
+    def _keys(keys: list[str], size: int) -> list[str]:
+        result: list[str] = []
+        for key in keys:
+            if not isinstance(key, str) or len(key.split(".")) != size or any(
+                not part or part.strip() != part for part in key.split(".")
+            ):
+                raise ValueError("Invalid policy key")
+            result.append(key.lower())
+        if len(set(result)) != len(result):
+            raise ValueError("Duplicate policy key")
+        return result
+
     def can(self, permission: Permission) -> bool:
         return permission in self.permissions
 
@@ -108,6 +158,8 @@ class RolePolicy(BaseModel):
         5. No labels: `unlabelled_rule`.
         """
         key = column_key.lower()
+        if record is not None and record.column.key != key:
+            raise ValueError("Classification belongs to another column")
         if key in self.column_rules:
             return self.column_rules[key]
         if record is None or record.status is ReviewStatus.NEEDS_REVIEW:
@@ -116,5 +168,17 @@ class RolePolicy(BaseModel):
             return self.pii_type_rules[record.pii_type]
         if record.labels:
             candidates = [self.sensitivity_rules.get(label, DENY) for label in sorted(record.labels)]
-            return max(candidates, key=lambda r: RESTRICTIVENESS[r.action])
+            winner = max(candidates, key=lambda r: RESTRICTIVENESS[r.action])
+            tied = [r for r in candidates if r.action == winner.action]
+            if winner.action == MaskAction.AGGREGATE_ONLY:
+                return max(tied, key=lambda r: r.min_group)
+            if winner.action == MaskAction.PARTIAL and len(tied) > 1:
+                first = min(r.show_first for r in tied)
+                last = min(r.show_last for r in tied)
+                if not (first or last):
+                    return MaskRule(action=MaskAction.REDACT)
+                return _Intersection(action=winner.action, show_first=first, show_last=last,
+                                     threshold=max(r.full_mask_through for r in tied),
+                                     mask_char=min(r.mask_char for r in tied))
+            return winner
         return self.unlabelled_rule

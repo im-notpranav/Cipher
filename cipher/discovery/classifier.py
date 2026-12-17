@@ -115,9 +115,13 @@ def _classify(table: str, col: ColumnInfo, values: list[str], version: str) -> C
     )
     confidence = min(1., max(0., confidence + adjustment)) if n else 0.
     review = conflict or ambiguous or confidence < .6
+    labels = _labels(kind)
+    if col.name.lower() in {"interest_rate", "risk_rating"}:
+        labels = labels | {S.FINANCIAL_CONFIDENTIAL}
+        evidence.append(Evidence(source="name", detail="Financial terms or risk assessment", weight=.85))
     return ClassificationRecord(
         column=ColumnRef(table=table, column=col.name), data_type=col.data_type,
-        labels=_labels(kind), pii_type=kind, confidence=confidence,
+        labels=labels, pii_type=kind, confidence=confidence,
         status=ReviewStatus.NEEDS_REVIEW if review else ReviewStatus.AUTO,
         evidence=tuple(evidence), sample_size=n, match_rate=rate(observed),
         classifier_version=version,
@@ -125,7 +129,7 @@ def _classify(table: str, col: ColumnInfo, values: list[str], version: str) -> C
 
 
 class Classifier:
-    version = "1.0.0"
+    version = "1.1.0"
 
     def classify(self, adapter: DatabaseAdapter, *, sample_size: int = 200) -> list[ClassificationRecord]:
         if sample_size < 1:

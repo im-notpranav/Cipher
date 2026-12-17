@@ -156,39 +156,48 @@ def verify_events(events: Iterable[AuditEvent]) -> ChainReport:
 
 
 def normalise_query(sql: str, dialect: str, *, known_identifiers: Iterable[str] | None = None) -> str:
-    """Return a fingerprint of `sql` that is safe to store.
-
-    - Every literal (string, number, hex/blob) becomes `?`.
-    - Comments are dropped.
-    - With `known_identifiers` (the schema's table and column names), any other identifier, such as an
-      alias or a made-up column name, becomes `_id1`, `_id2`, … because attackers can hide values in
-      identifiers too.
-    - If the SQL can't be parsed, return UNPARSEABLE. Never fall back to the raw text.
-    """
+    """Parse first, then render only trusted tokens. Never render arbitrary AST strings."""
     try:
-        statements = sqlglot.parse(sql, read=dialect)
-    except Exception:  # sqlglot raises several error types; any failure is unparseable
-        return UNPARSEABLE
-    known = {i.lower() for i in known_identifiers} if known_identifiers is not None else None
-    rendered: list[str] = []
-    for stmt in statements:
-        if stmt is None:
-            continue
-        tree = stmt.copy()
-        for lit in list(tree.find_all(exp.Literal, exp.HexString, exp.ByteString, exp.BitString)):
-            lit.replace(exp.Placeholder())
-        if known is not None:
-            renamed: dict[str, str] = {}
-            for ident in list(tree.find_all(exp.Identifier)):
-                name = ident.name.lower()
-                if name not in known:
-                    renamed.setdefault(name, f"_id{len(renamed) + 1}")
-                    ident.replace(exp.to_identifier(renamed[name]))
-        try:
-            rendered.append(tree.sql(dialect=dialect, comments=False))
-        except Exception:
+        engine = sqlglot.Dialect.get_or_raise(dialect)
+
+        class QuietParser(engine.parser_class):
+            def _warn_unsupported(self) -> None:
+                raise ValueError("unsupported syntax")
+
+        tokens = engine.tokenize(sql)
+        statements = QuietParser(dialect=engine).parse(tokens, sql)
+        if not statements or any(not isinstance(s, (exp.Select, exp.Union, exp.Drop)) for s in statements):
             return UNPARSEABLE
-    return "; ".join(rendered) if rendered else UNPARSEABLE
+        known = {name.lower() for name in known_identifiers or ()}
+        names: dict[str, str] = {}
+        parts: list[str] = []
+        syntax = set(
+            "SELECT FROM WHERE LIKE AND OR NOT IS IN AS BY GROUP GROUP_BY ORDER ORDER_BY "
+            "EXISTS LIMIT OFFSET HAVING DISTINCT WITH UNION ALL JOIN INNER LEFT RIGHT OUTER ON "
+            "DROP TABLE ASC DESC NULL BETWEEN CASE WHEN THEN ELSE END TRUE FALSE "
+            "GROUP BY ORDER BY SUM COUNT AVG MAX MIN".split()
+        ) | {"GROUP BY", "ORDER BY"}
+        functions = {"COUNT", "SUM", "AVG", "MAX", "MIN", "LOWER", "UPPER", "LENGTH", "SUBSTR", "COALESCE"}
+        for index, token in enumerate(tokens):
+            kind = token.token_type.name
+            word = token.text
+            if kind in {"NUMBER", "PLACEHOLDER", "TRUE", "FALSE", "NULL"} or kind.endswith("STRING"):
+                parts.append("?")
+            elif (kind == "VAR" and word.upper() in functions and index + 1 < len(tokens)
+                  and tokens[index + 1].token_type.name == "L_PAREN"):
+                parts.append(word.upper())
+            elif kind in {"IDENTIFIER", "VAR"}:
+                name = word.lower()
+                parts.append(name if name in known else names.setdefault(name, f"_id{len(names) + 1}"))
+            elif word.upper() in syntax or word in {
+                "(", ")", ".", ",", "=", "<", ">", "<=", ">=", "||", "!=", "<>", "+", "-", "*", "/", "%", ";",
+            }:
+                parts.append(word.upper())
+            else:
+                return UNPARSEABLE
+        return " ".join(parts) or UNPARSEABLE
+    except Exception:
+        return UNPARSEABLE
 
 
 def query_hash(fingerprint: str) -> str:

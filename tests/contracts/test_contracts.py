@@ -68,6 +68,70 @@ SUPPORT = RolePolicy(
 
 
 class TestPolicyResolution:
+    def test_closed_fallback_and_keys(self) -> None:
+        for kwargs in (dict(unreviewed_rule=FULL), dict(allowed_tables=["T", "t"]),
+                       dict(column_rules={"T.x": FULL, "t.X": DENY})):
+            with pytest.raises(ValueError):
+                RolePolicy(**(SUPPORT.model_dump() | kwargs))
+        p = RolePolicy(**(SUPPORT.model_dump() | dict(allowed_tables=["T"], column_rules={"T.X": FULL})))
+        assert p.table_allowed("t") and p.resolve("t.x", None) == FULL
+        with pytest.raises(ValueError):
+            p.resolve("t.x", rec("other", "x"))
+        for column in ("x ", "x.y"):
+            with pytest.raises(ValueError):
+                ColumnRef(table="t", column=column)
+
+    def test_rule_intersections(self) -> None:
+        pii, fin = Sensitivity.PII_HIGH, Sensitivity.FINANCIAL_CONFIDENTIAL
+        def resolve(a: MaskRule, b: MaskRule) -> MaskRule:
+            policy = SUPPORT.model_copy(update={"sensitivity_rules": {pii: a, fin: b}})
+            return policy.resolve("t.x", rec("t", "x", labels=[pii, fin]))
+        small = MaskRule(action=MaskAction.AGGREGATE_ONLY)
+        large = MaskRule(action=MaskAction.AGGREGATE_ONLY, min_group=9)
+        assert resolve(small, large) == resolve(large, small) == large
+        first = MaskRule(action=MaskAction.PARTIAL, show_first=3)
+        both = MaskRule(action=MaskAction.PARTIAL, show_first=1, show_last=2)
+        assert resolve(first, PARTIAL_LAST4) == REDACT
+        assert resolve(first, both) == resolve(both, first)
+        assert (resolve(first, both).show_first, resolve(first, both).show_last) == (1, 0)
+
+        merged = resolve(first, MaskRule(action=MaskAction.PARTIAL, show_first=1))
+        assert merged.show_first == 1 and merged.full_mask_through == 3
+        assert resolve(first, both).full_mask_through == 3
+
+    def test_reject_case_collisions(self) -> None:
+        from cipher.contracts import SchemaInfo, TableInfo
+        cols = tuple(ColumnInfo(name=k, data_type="text") for k in ("PAN", "pan"))
+        with pytest.raises(ValueError):
+            SchemaInfo(engine=Engine.POSTGRES, connection="pg", tables=(TableInfo(name="t", columns=cols),))
+
+    def test_result_metadata(self) -> None:
+        from cipher.contracts import DenyReason, MaskingResult, QueryDenied, ResultColumn
+        col = ResultColumn(name="x", source=None, action=MaskAction.PARTIAL)
+        assert col.show_first is col.show_last is None
+        result = MaskingResult(query_id="q", engine=Engine.SQLITE, connection="c", role="r",
+                               policy_version=1, columns=(col,), rows=(), row_count=0)
+        assert result.audit_seq is result.audit_hash is None
+        enriched = result.model_copy(update=dict(audit_seq=9, audit_hash="abc",
+            columns=(col.model_copy(update=dict(show_first=2, show_last=1)),)))
+        assert MaskingResult.model_validate_json(enriched.model_dump_json()) == enriched
+        assert QueryDenied(DenyReason.PERMISSION, "Denied", audit_seq=9).audit_seq == 9
+
+    def test_raw_result_is_private(self) -> None:
+        from cipher.contracts import RawResult
+        with pytest.raises(TypeError) as failure:
+            RawResult(columns=("x",), rows=(({"secret": "marker"},),))
+        assert "marker" not in str(failure.value) and failure.value.__context__ is None
+        raw = RawResult(columns=("x",), rows=(("secret",),))
+        assert "secret" not in str(raw) + repr(raw)
+        assert "secret" not in repr(list(raw.__rich_repr__()))
+        with pytest.raises(TypeError):
+            dict(raw)
+        for dump in (raw.model_dump, raw.model_dump_json):
+            with pytest.raises(ValueError):
+                dump()
+
+
     def test_column_rule_beats_everything(self):
         assert SUPPORT.resolve("customers.email", rec("customers", "email", labels=[Sensitivity.PII_HIGH], pii=PiiType.EMAIL)) == REDACT
 
@@ -108,11 +172,29 @@ class TestPolicyResolution:
 
 
 class TestNormaliseQuery:
+    @pytest.mark.parametrize("dialect", ["sqlite", "postgres"])
+    def test_closed_default(self, dialect: str, caplog: pytest.LogCaptureFixture) -> None:
+        out = normalise_query("SELECT secret FROM customers", dialect)
+        assert "_id1" in out and "secret" not in out and "customers" not in out
+        for sql in ("SELECT secret(1)", "EXEC secret", "SELECT :secret", "SELECT 'secret"):
+            assert "secret" not in normalise_query(sql, dialect).lower()
+        assert "secret" not in caplog.text
+
+
     def test_literals_and_comments_removed(self):
         sql = "SELECT name FROM customers WHERE pan = 'ABCDE1234F' AND mobile LIKE '9000%' /* 9000012345 */"
-        out = normalise_query(sql, "sqlite")
+        out = normalise_query(sql, "sqlite", known_identifiers={"customers"})
         assert "ABCDE1234F" not in out and "9000" not in out
         assert "?" in out and "customers" in out
+
+    def test_boolean_and_aggregate_fingerprints(self) -> None:
+        for dialect in ("sqlite", "postgres"):
+            assert "EXISTS" in normalise_query("SELECT EXISTS(SELECT x FROM t)", dialect)
+            assert "||" in normalise_query("SELECT x || y FROM t", dialect)
+            assert normalise_query("SELECT TRUE, FALSE", dialect) == "SELECT ? , ?"
+            for fn in ("SUM", "AVG"):
+                assert fn in normalise_query(f"SELECT {fn}(x) FROM t", dialect)
+            assert "SUM" not in normalise_query("SELECT sum FROM t", dialect)
 
     def test_numbers_removed(self):
         out = normalise_query("SELECT * FROM accounts WHERE balance > 245000 LIMIT 10", "postgres")

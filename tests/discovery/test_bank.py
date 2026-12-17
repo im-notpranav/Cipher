@@ -65,5 +65,9 @@ def test_bank_precision_recall() -> None:
     print("Type differences", [k for k, r in actual.items() if (r.pii_type or "") != truth[k]["pii_type"]])
     print("Review", [k for k, r in actual.items() if r.status == ReviewStatus.NEEDS_REVIEW])
     assert not failures
+    assert {rec.classifier_version for rec in records} == {"1.1.0"}
+    assert actual["customers.pincode"].pii_type == PiiType.ADDRESS
+    for key in ("kyc.risk_rating", "loans.interest_rate"):
+        assert Sensitivity.FINANCIAL_CONFIDENTIAL in actual[key].labels
     assert actual["kyc.field_04"].pii_type == PiiType.AADHAAR
     assert actual["kyc.field_04"].status == ReviewStatus.AUTO

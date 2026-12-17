@@ -6,9 +6,12 @@ FROZEN after phase 0.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Never, Protocol
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel, ConfigDict, Field, ModelWrapValidatorHandler, ValidationError,
+    model_serializer, model_validator,
+)
 
 from cipher.contracts.classification import ColumnRef, PiiType, Sensitivity
 from cipher.contracts.policy import MaskAction
@@ -56,6 +59,13 @@ class SchemaInfo(BaseModel):
     connection: str          # connection id, e.g. "bank-sqlite"
     tables: tuple[TableInfo, ...]
 
+    @model_validator(mode="after")
+    def _unique(self) -> SchemaInfo:
+        for entries in (self.tables, *(t.columns for t in self.tables)):
+            if len({e.name.lower() for e in entries}) != len(entries):
+                raise ValueError("Ambiguous source schema")
+        return self
+
     def table(self, name: str) -> TableInfo | None:
         name = name.lower()
         return next((t for t in self.tables if t.name.lower() == name), None)
@@ -67,7 +77,31 @@ class SchemaInfo(BaseModel):
 class RawResult(BaseModel):
     """Unmasked rows. Exists only inside the gateway process; never serialised, logged or returned."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, hide_input_in_errors=True)
+
+    def __repr__(self) -> str:
+        return "RawResult(<private>)"
+
+    __str__ = __repr__
+
+    def __repr_args__(self) -> tuple[()]:
+        return ()
+
+    def __iter__(self) -> Never:
+        raise TypeError("Raw results are private")
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _safe(cls, data: object, handler: ModelWrapValidatorHandler[RawResult]) -> RawResult:
+        try:
+            return handler(data)
+        except ValidationError:
+            pass
+        raise TypeError("Invalid raw result")
+
+    @model_serializer
+    def _private(self) -> None:
+        raise ValueError("Raw results are private")
 
     columns: tuple[str, ...]
     rows: tuple[tuple[Cell, ...], ...]
@@ -123,6 +157,8 @@ class ResultColumn(BaseModel):
     action: MaskAction                 # the rule that was applied
     labels: frozenset[Sensitivity] = frozenset()
     pii_type: PiiType | None = None
+    show_first: int | None = None
+    show_last: int | None = None
 
 
 class MaskingResult(BaseModel):
@@ -130,6 +166,8 @@ class MaskingResult(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    audit_seq: int | None = None
+    audit_hash: str | None = None
     query_id: str
     engine: Engine
     connection: str
@@ -168,16 +206,17 @@ class DenyReason(StrEnum):
 class QueryDenied(Exception):
     """Raised by the gateway. `safe_message` is shown to the user and must not contain data values."""
 
-    def __init__(self, reason: DenyReason, safe_message: str, *, column: ColumnRef | None = None) -> None:
+    def __init__(self, reason: DenyReason, safe_message: str, *, column: ColumnRef | None = None, audit_seq: int | None = None) -> None:
         super().__init__(f"{reason}: {safe_message}")
         self.reason = reason
         self.safe_message = safe_message
         self.column = column
+        self.audit_seq = audit_seq
 
 
 class Gateway(Protocol):
     """Implemented in cipher/gateway. Every call writes exactly one audit event, allowed or denied."""
 
-    def run(self, principal: Principal, sql: str, *, connection: str) -> MaskingResult:
+    def run(self, principal: Principal, sql: str, *, connection: str, as_role: str | None = None) -> MaskingResult:
         """Raises QueryDenied. If the audit write fails, raises QueryDenied(AUDIT_UNAVAILABLE) and returns no rows."""
         ...

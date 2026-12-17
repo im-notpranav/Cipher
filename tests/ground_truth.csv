@@ -12,7 +12,7 @@ customers,mobile,PII_HIGH,PHONE
 customers,email,PII_HIGH,EMAIL
 customers,address,PII_HIGH,ADDRESS
 customers,city,,
-customers,pincode,,
+customers,pincode,PII_HIGH,ADDRESS
 customers,segment,,
 customers,created_at,,
 kyc,kyc_id,,
@@ -23,7 +23,7 @@ kyc,passport_no,PII_HIGH,PASSPORT
 kyc,voter_id,PII_HIGH,VOTER_ID
 kyc,kyc_status,,
 kyc,verified_on,,
-kyc,risk_rating,,
+kyc,risk_rating,FINANCIAL_CONFIDENTIAL,
 accounts,account_id,,
 accounts,customer_id,,CUSTOMER_REF
 accounts,branch_id,,
@@ -61,7 +61,7 @@ loans,loan_id,,
 loans,customer_id,,CUSTOMER_REF
 loans,loan_type,,
 loans,principal,FINANCIAL_CONFIDENTIAL,AMOUNT
-loans,interest_rate,,
+loans,interest_rate,FINANCIAL_CONFIDENTIAL,
 loans,emi,FINANCIAL_CONFIDENTIAL,AMOUNT
 loans,outstanding,FINANCIAL_CONFIDENTIAL,BALANCE
 loans,annual_income,FINANCIAL_CONFIDENTIAL,INCOME

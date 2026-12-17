@@ -12,7 +12,7 @@ _HINTS = (
     (P.AADHAAR, .90, "aadhaar aadhar uid uidai"),
     (P.PHONE, .86, "mobile phone telephone contact_number"),
     (P.EMAIL, .90, "email e_mail"),
-    (P.ADDRESS, .85, "address addr"),
+    (P.ADDRESS, .85, "address addr pincode pin_code postal_code"),
     (P.PASSPORT, .90, "passport"),
     (P.VOTER_ID, .90, "voter"),
     (P.GSTIN, .90, "gstin"),

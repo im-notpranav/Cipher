@@ -15,7 +15,7 @@ All 24 existing contract tests passed. No existing test failed. The checks below
 | `cipher/contracts/runtime.py:67-74,118-143` | RawResult supports ordinary display and serialization. MaskingResult accepts the same cell shapes, so the types alone do not establish that masking ran. | Keep raw rows out of representations, validation errors and API serialization. Verify synthetic markers never appear in restricted responses or logs. |
 | `cipher/contracts/policy.py:19` and `classification.py:122-125` | SCRUB runs after fetch in the plan. The contract leaves processing of unsanitized free text unspecified. | Require plain output only until scrubbing is complete, or operate exclusively on scrubbed text. Verify restricted users cannot observe raw text through derived results. Use REDACT where names must be hidden until name recognition is available. |
 
-## Medium severity
+## Phase 3 follow-up — medium severity
 
 | Location | Finding and requested regression check |
 |---|---|
@@ -24,7 +24,7 @@ All 24 existing contract tests passed. No existing test failed. The checks below
 | `cipher/contracts/audit.py:136-152` | The verifier establishes internal chain consistency only. If completeness is required, compare against a separately protected sequence number and head hash. Test a valid prefix against a later checkpoint. |
 | `cipher/contracts/policy.py:21`, `runtime.py:139-143` | Define whether minimum group size counts rows, non-null values or distinct contributors. Decide which suppression counts can be released. Test repeated contributors and sparse groups. A per-group threshold alone gives no cross-query privacy guarantee. |
 
-## Cross-engine integrity
+## Phase 3 follow-up — cross-engine integrity
 
 These are compatibility risks from code review. The existing cross-engine test uses Python fixtures. No live PostgreSQL comparison was run.
 
@@ -50,3 +50,17 @@ No change needed for the remaining benchmark labels, including `kyc.field_04`, n
 ## Existing behavior to preserve
 
 No change needed for default denial of missing or pending classifications, explicit column overrides, denial when a sensitivity rule is missing at the label stage, or selection between differently ranked label actions. Preserve the documented type-rule precedence. No change needed for ordinary decimal and ISO-date equivalence, row-order independence or detection of edits within the audit chain.
+
+## Phase 2 task 1 test conflict resolved on 2026-12-18
+
+Codex requests a decision from the contract test owner or user before editing the protected test.
+On codex/work at 7a75586 the baseline passed all 46 tests. In tests/contracts/test_contracts.py
+lines 112-115, TestNormaliseQuery.test_literals_and_comments_removed calls normalise_query
+without known_identifiers and requires customers in the output. Task 1 requires a closed default.
+Running that input with an empty trusted set produced
+`SELECT _id1 FROM _id2 WHERE _id3 = ? AND _id4 LIKE ?`. The table name is therefore absent.
+Hard-coding a fixture table into the sanitizer would grant trust without schema evidence.
+
+Proposed resolution is to pass known_identifiers={"customers"} in this test, preserving every
+assertion, and add a separate regression that verifies the default hides all identifiers.
+The user approved this specific test update. The original assertions are unchanged.

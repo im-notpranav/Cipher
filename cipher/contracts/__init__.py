@@ -61,6 +61,6 @@ from cipher.contracts.runtime import (
     TableInfo,
 )
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "1.1.0"
 
 __all__ = [name for name in dir() if not name.startswith("_")]

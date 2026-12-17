@@ -68,7 +68,9 @@ class ColumnRef(BaseModel):
     @field_validator("table", "column")
     @classmethod
     def _lower(cls, v: str) -> str:
-        return v.strip().lower()
+        if not v or "." in v or v != v.strip():
+            raise ValueError("Ambiguous identifier")
+        return v.lower()
 
     @property
     def key(self) -> str:
