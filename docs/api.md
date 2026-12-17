@@ -1,0 +1,168 @@
+# Cipher REST API (phase 3)
+
+Owner of this document: Claude Code. Owner of the code (`cipher/api/`, `cipher/cli/`): Codex.
+The web app (phase 4) is written against this document, so any change to a shape is made here
+first. FastAPI, JSON only, every path under `/api`.
+
+## Rules that apply to every endpoint
+
+- **Identity comes from the server session only.** The `Principal` (user id, display name, role) is
+  built from the session cookie. No endpoint reads a role, user id or permission from the body,
+  query string or a header the client controls. `as_role` on compare is a *target*, checked against
+  the caller's `COMPARE_ROLES` permission.
+- **No raw values leave the server.** Data comes back only inside a `MaskingResult` produced by the
+  gateway. Discovery returns classifications and evidence, never sampled values. Logs and error
+  bodies never contain SQL literals or row data.
+- **Errors** always have this body, and nothing else:
+
+  ```json
+  { "reason_code": "AGGREGATE_REQUIRED", "message": "safe text", "column": "accounts.balance", "audit_seq": 4813 }
+  ```
+
+  `column` and `audit_seq` are present only when known. The message is a fixed template per
+  `reason_code`, never an engine message.
+
+  | Cause | HTTP |
+  |---|---|
+  | not signed in, session expired | 401 `UNAUTHENTICATED` |
+  | `PARSE_ERROR` | 400 |
+  | any other `QueryDenied` reason, missing permission | 403 |
+  | `AUDIT_UNAVAILABLE` | 503 (no data returned: fail-closed) |
+  | `ENGINE_ERROR` | 502 |
+  | `TIMEOUT` | 504 |
+  | request validation (FastAPI 422) | 422, with field names only, never the submitted values |
+
+- **Sessions:** opaque random id (32 bytes, urlsafe) in cookie `cipher_session`: `HttpOnly`,
+  `SameSite=Strict`, `Secure` unless `CIPHER_DEV=1`, `Path=/`. Server-side session table in the app
+  DB with an 8-hour absolute and 30-minute idle expiry. Logout deletes the row.
+- **CSRF:** every non-GET request must carry header `X-Cipher-CSRF` equal to the `cipher_csrf`
+  cookie (not HttpOnly, set at login). Mismatch: 403 `CSRF`.
+- **Login throttling:** 5 failed attempts per username per 10 minutes, then 429 `RATE_LIMITED`.
+  Failed logins are audited as `LOGIN_FAILED` with the attempted username only if it exists.
+- **Secrets from the environment:** `CIPHER_HMAC_KEY` (required, at least 32 bytes; the app refuses
+  to start without it), `CIPHER_APP_DB` (default `cipher_app.db`), `CIPHER_SQLITE_PATH` (default
+  `data/bank.sqlite`), `CIPHER_PG_DSN` (optional, read-only role).
+- **Read-only:** source databases are opened only through `cipher/adapters`. Users, sessions,
+  policies, classifications and audit live in the app DB.
+
+## Roles and demo users
+
+`cipher seed-users` creates one user per role with an argon2id hash. Passwords come from
+`CIPHER_DEMO_PASSWORD`, or are generated and printed once by the command. They are never stored in
+the repository.
+
+| Username | Name | Role | Permissions |
+|---|---|---|---|
+| `arjun` | Arjun Menon | `support` | QUERY_DATA |
+| `kavya` | Kavya Rao | `analyst` | QUERY_DATA |
+| `farhan` | Farhan Qureshi | `auditor` | QUERY_DATA, VIEW_AUDIT, VIEW_INTEGRITY |
+| `leela` | Leela D'Souza | `kyc_officer` | QUERY_DATA, REVIEW_CLASSIFICATION |
+| `meera` | Meera Iyer | `security_admin` | COMPARE_ROLES, VIEW_AUDIT, EDIT_POLICIES, REVIEW_CLASSIFICATION, RUN_SCAN, VIEW_INTEGRITY |
+
+`security_admin` has no QUERY_DATA: they write policies but cannot read customer data (separation of
+duties). Default policies are seeded from `cipher/api/seed_policies.py`, matching the role
+comparison screen: support sees names and the last 4 of a mobile; analyst sees hashed names and
+balances only as totals over groups of 5 or more; auditor sees partial names and PANs and full
+balances by column rule; KYC officer sees identity fields but not balances.
+
+## Shapes
+
+```ts
+type Cell = string | number | boolean | null
+
+interface ResultColumn {
+  name: string
+  source: string | null          // "table.column"
+  action: "FULL" | "SCRUB" | "PARTIAL" | "AGGREGATE_ONLY" | "HASH" | "REDACT" | "DENY"
+  labels: ("PII_HIGH" | "FINANCIAL_CONFIDENTIAL")[]
+  pii_type: string | null
+  show_first: number | null      // PARTIAL only: how many leading characters are real
+  show_last: number | null       // PARTIAL only
+}
+
+interface MaskingResult {
+  query_id: string
+  engine: "sqlite" | "postgres" | "mysql"
+  connection: string
+  role: string
+  policy_version: number
+  columns: ResultColumn[]
+  rows: Cell[][]
+  row_count: number
+  truncated: boolean
+  suppressed_groups: number
+  elapsed_ms: number
+  audit_seq: number
+  audit_hash: string             // first 12 hex characters are enough for the UI
+}
+
+interface ApiError { reason_code: string; message: string; column?: string; audit_seq?: number }
+```
+
+## Endpoints
+
+### Session
+
+| Method and path | Body | Returns | Notes |
+|---|---|---|---|
+| `POST /api/auth/login` | `{ username, password }` | `Me` | Sets both cookies. Audited `LOGIN` / `LOGIN_FAILED`. |
+| `POST /api/auth/logout` | none | 204 | |
+| `GET /api/auth/me` | | `Me` = `{ user_id, username, display_name, role, role_name, permissions[] }` | 401 if no session |
+
+### Data
+
+| Method and path | Permission | Body | Returns |
+|---|---|---|---|
+| `GET /api/connections` | signed in | | `[{ id, engine, label, tables: [{ name, row_count }] }]`, only tables the caller's role may query |
+| `POST /api/query` | QUERY_DATA | `{ sql, connection }` (sql at most 10,000 chars) | `MaskingResult` |
+| `POST /api/compare` | COMPARE_ROLES | `{ sql, connection, roles: string[] }` (2 to 4 roles) | `{ results: { [role]: MaskingResult \| ApiError } }` |
+
+Compare calls `gateway.run(admin, sql, connection=…, as_role=role)` once per role, so each run is a
+separate `COMPARE` audit event with the admin as actor. A denial for one role is returned in place,
+not as an HTTP error.
+
+### Discovery
+
+| Method and path | Permission | Body | Returns |
+|---|---|---|---|
+| `GET /api/discovery?connection=` | REVIEW_CLASSIFICATION or EDIT_POLICIES | | `{ scanned_at, classifier_version, columns: ClassificationRecord[] }` with evidence details as fixed templates, never sampled values |
+| `POST /api/discovery/scan` | RUN_SCAN | `{ connection }` | the same shape; audited `SCAN` |
+| `PATCH /api/discovery/{table}/{column}` | REVIEW_CLASSIFICATION | `{ labels, pii_type, status: "CONFIRMED" \| "OVERRIDDEN" }` | the updated record; audited `CLASSIFICATION_REVIEW` with old and new labels in `detail` |
+
+### Policies
+
+| Method and path | Permission | Body | Returns |
+|---|---|---|---|
+| `GET /api/policies` | EDIT_POLICIES or VIEW_AUDIT | | `RolePolicy[]` (current versions) |
+| `GET /api/policies/{role}/versions` | EDIT_POLICIES or VIEW_AUDIT | | `[{ version, changed_at, changed_by }]` |
+| `PUT /api/policies/{role}` | EDIT_POLICIES | `RolePolicy` without `version` | the stored policy with `version + 1`; audited `POLICY_CHANGE`, detail `"support v4 -> v5"`. Rejected with 400 `INVALID_POLICY` if `unreviewed_rule` is not DENY. |
+| `POST /api/policies/preview` | EDIT_POLICIES | `{ policy: RolePolicy, columns: string[] }` | `{ columns: ResultColumn[], rows: Cell[][] }` |
+
+Preview never touches source data. It masks the built-in **synthetic** example row for each
+column's `pii_type` (`cipher/api/preview_samples.py`), using the same masking functions as the
+gateway, so a security admin can see the effect of a draft without seeing anyone's data.
+
+### Audit and integrity
+
+| Method and path | Permission | Returns |
+|---|---|---|
+| `GET /api/audit?limit=&before_seq=&decision=&actor_id=` | VIEW_AUDIT | `AuditEvent[]`, newest first, limit at most 200 |
+| `GET /api/audit/verify` | VIEW_AUDIT | `ChainReport` |
+| `GET /api/integrity` | VIEW_INTEGRITY | `{ baseline_at, connections: [{ id, engine, digest, tables: TableDiff[] }], cross_engine_match: boolean }` |
+| `POST /api/integrity/check` | VIEW_INTEGRITY | the same shape, freshly computed; audited `INTEGRITY_CHECK` |
+| `GET /api/overview` | signed in | `{ columns_scanned, sensitive, pii_high, financial, needs_review, queries_today, masked_today, denied_today, activity: [{ hour, allowed, masked, denied }], chain_ok, integrity_ok }` |
+
+## CLI (`cipher`)
+
+`cipher seed-users`, `cipher scan [--connection]`, `cipher query --as USERNAME "SQL"` (prompts for
+the password; prints the masked table), `cipher audit verify`, `cipher integrity [--baseline]`,
+`cipher serve [--port 8000]`, `cipher postman` (writes `docs/cipher.postman_collection.json`).
+
+## Tests the implementation must include
+
+- Every endpoint: 401 without a session, 403 without the permission.
+- A body containing `role`, `user_id` or `permissions` changes nothing.
+- CSRF: a non-GET without the header gets 403.
+- No raw value from `tests/gateway` fixtures appears in any response body or captured log line.
+- `AUDIT_UNAVAILABLE` returns 503 with no rows.
+- Separation of duties: `meera` gets 403 on `POST /api/query`.

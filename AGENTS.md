@@ -32,11 +32,20 @@ and branch, and the user merges.
 
 | Agent | Owns |
 |---|---|
-| Claude Code | `cipher/gateway/`, `cipher/api/`, `cipher/cli/`, `web/` (except `web/e2e/`) |
-| Codex | `cipher/discovery/`, `cipher/adapters/`, `cipher/audit/`, `tests/attacks/`, `web/e2e/` |
+| Claude Code | `tests/gateway/` (the gateway spec), `docs/api.md`, `web/` (except `web/e2e/` and the screens listed for Codex) |
+| Codex | `cipher/gateway/`, `cipher/api/`, `cipher/cli/`, `cipher/discovery/`, `cipher/adapters/`, `cipher/audit/`, `tests/attacks/`, `web/e2e/`, and in phase 4 the Login, Audit and Integrity screens |
 | Shared | `data/`, `docs/`, `tests/contracts/` |
 
+Split agreed on 2026-12-17 to save Claude budget: Claude writes specs (tests, API doc) and the
+design-heavy UI and reviews the gateway once; Codex implements to those specs and runs every other
+review with `codex exec`. Duet does not run on native Windows, so it is not used.
+
+- `tests/gateway/` is the gateway's specification. Codex implements `cipher/gateway/` to pass it and
+  must not edit, skip or weaken those tests. A test that looks wrong goes in `docs/handoff.md`.
+- `cipher/api/` follows `docs/api.md`. A change to an endpoint's shape is agreed in the doc first.
 - `cipher/contracts/` is **frozen** after phase 0. Ask the user before changing it, and explain why.
+  Exception, approved by the user: Codex may change it once, for the fixes listed in
+  `docs/codex/phase-2-overnight.md` task 1, each with a regression test in `tests/contracts/`.
 - Do not edit the other agent's folders. Write the problem in `docs/handoff.md` (who, file, what,
   failing test) instead.
 - Each module depends on the other modules **only through `cipher/contracts/`**. Tests may use
