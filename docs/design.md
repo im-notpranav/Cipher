@@ -1,152 +1,155 @@
 # Cipher design system: editorial glass
 
-Draft for phase 1. After the user approves the three sample screens, this file is updated with the
-final values and becomes binding for `web/`.
+As built in phase 1 (`web/src/index.css` holds the tokens). After the user approves the look, this
+file is binding for `web/`. Change a token here and in `index.css` together.
 
 ## Idea
 
 Cipher hides data in plain sight, so the interface works like a well-made financial magazine seen
-through frosted glass. **Editorial** gives authority: serif headlines, large numerals, hairline rules
-and numbered sections. **Glass** gives depth and the sense of looking *through* a protective layer.
-The **decrypt** gives the brand its moment: masked values scramble and settle whenever the policy
-changes.
+through frosted glass. **Editorial** gives authority: serif headlines, large numerals, hairline
+rules. **Glass** gives depth and the sense of looking *through* a protective layer. The **decrypt**
+gives the brand its moment: masked values scramble and settle whenever the role changes.
 
-Avoid: neon cyberpunk, purple-gradient SaaS clichés, glass on glass on glass, and blur used as a
-substitute for hierarchy.
+The accent is **signal chartreuse**, and the same hue draws the mask bars, so "the brand colour"
+and "something was hidden here" are one idea.
+
+Avoid: purple or indigo "AI" gradients, neon glows, glass on glass, blur used as a substitute for
+hierarchy, numbered section kickers (`01 / DISCOVERY`), and em-dashes in UI copy.
 
 ## Colour tokens (dark, primary theme)
 
 ```css
+@theme {
+  --color-abyss:      #06080d;   /* page base under the aurora */
+  --color-panel:      #0f131b;   /* solid fallback for reduced transparency */
+
+  --color-ink-1:      #eef1f5;   /* primary */
+  --color-ink-2:      #a6aebd;   /* secondary */
+  --color-ink-3:      #737b8c;   /* muted, captions */
+
+  --color-accent:     #c6f35e;   /* signal chartreuse: actions, focus, selection, mask bars */
+  --color-accent-ink: #0c1004;   /* text on accent */
+
+  /* sensitivity */
+  --color-pii:        #e2a3ff;   /* PII_HIGH */
+  --color-fin:        #f4c25b;   /* FINANCIAL_CONFIDENTIAL */
+  --color-review:     #a8c4ff;   /* NEEDS_REVIEW */
+
+  /* decisions: MASKED uses --color-accent */
+  --color-allowed:    #5ee6b0;
+  --color-denied:     #ff7b7b;
+}
+
 :root {
-  /* canvas */
-  --abyss:        #07090F;   /* page base under the aurora */
-  --aurora-1:     #4B4BE8;   /* indigo bloom, top-left */
-  --aurora-2:     #0FA5A0;   /* teal bloom, right */
-  --aurora-3:     #E2683C;   /* ember glint, low and small: warmth, used sparingly */
-
-  /* glass */
   --glass:        rgb(255 255 255 / 0.045);
-  --glass-strong: rgb(255 255 255 / 0.075);   /* active panels, popovers */
-  --glass-edge:   rgb(255 255 255 / 0.09);    /* 1px border */
-  --glass-hi:     rgb(255 255 255 / 0.16);    /* top-edge highlight */
+  --glass-strong: rgb(255 255 255 / 0.075);
+  --glass-edge:   rgb(255 255 255 / 0.09);
+  --glass-hi:     rgb(255 255 255 / 0.16);
   --hairline:     rgb(255 255 255 / 0.08);
-  --solid-panel:  #10131C;                    /* fallback for reduced transparency */
-
-  /* text */
-  --ink-1: #EEF0F6;   /* primary */
-  --ink-2: #A9AEC0;   /* secondary */
-  --ink-3: #6E7489;   /* muted, captions (large text only on glass) */
-
-  /* action */
-  --accent:       #8B8BFF;   /* buttons, focus, selection: "cipher indigo" */
-  --accent-ink:   #0B0D1A;   /* text on accent */
-
-  /* semantic: sensitivity */
-  --pii:          #D79BFF;   /* PII_HIGH: orchid */
-  --fin:          #F2BE5C;   /* FINANCIAL_CONFIDENTIAL: brass */
-  --review:       #9DB8FF;   /* NEEDS_REVIEW: ice, dashed border */
-
-  /* semantic: decisions */
-  --allowed:      #5FE0A6;   /* mint */
-  --masked:       #8B8BFF;   /* indigo (same family as accent) */
-  --denied:       #FF7A7A;   /* coral */
 }
 ```
 
-Columns with both labels use a 135° gradient chip from `--pii` to `--fin`. A semantic colour is
-always paired with a label or icon; colour alone never carries meaning.
+Aurora blooms (CSS only, not tokens): cobalt `rgb(37 70 170 / .55)` top left, teal
+`rgb(11 122 117 / .42)` right, ember `rgb(194 86 47 / .26)` small and low.
 
-**Light theme (stretch): "paper".** Base `#F3F0E8`, ink `#14161F`, glass `rgb(255 255 255 / 0.55)`
-with `blur(24px)`, and the aurora at 35% opacity. The semantic hues deepen to pass contrast: pii
-`#8A3FC7`, fin `#9A6400`, allowed `#16794D`, denied `#B8322B`.
+A semantic colour is always paired with a label or icon; colour alone never carries meaning. Never
+hard-code a colour in a component: use the Tailwind token (`text-pii`, `bg-accent/10`, ...).
+
+**Light theme (stretch): "paper".** Not built. If added, the semantic hues deepen to pass contrast.
 
 ## Surfaces
 
 | Layer | Recipe |
 |---|---|
-| Canvas | `--abyss`, plus two large blurred radial blooms (`--aurora-1`, `--aurora-2`) drifting over 40s, plus a small `--aurora-3` glint, plus **grain** (SVG `feTurbulence`, 6% opacity, `mix-blend-mode: overlay`). |
-| Panel | `background: var(--glass)`, `backdrop-filter: blur(22px) saturate(140%)`, `border: 1px solid var(--glass-edge)`, inner top highlight `inset 0 1px 0 var(--glass-hi)`, shadow `0 24px 60px -24px rgb(0 0 0 / .65)`. Radius 20px. |
-| Control | Radius 12px, `--glass-strong` on hover, no blur (cheaper). |
+| Canvas | `--color-abyss`, the aurora (fixed, `pointer-events: none`, drifting 42s and 38s), and grain (SVG `feTurbulence`, opacity .07, fixed). Neither repaints on scroll. |
+| Panel (`.glass`) | `--glass`, `backdrop-filter: blur(22px) saturate(140%)`, 1px `--glass-edge` border, inset top highlight `--glass-hi`, shadow `0 24px 60px -24px rgb(0 0 0 / .65)`. Radius 20px. |
+| Control | Radius 12px (`rounded-xl`), inner ring `ring-white/8`, no blur. Pills (chips, badges) are full radius. |
 | Nesting | **At most one level of blur.** Content inside a panel uses hairlines and spacing, never another glass layer. |
 
-`@media (prefers-reduced-transparency: reduce)`: panels become `--solid-panel` and the aurora is
-dimmed to 40%.
+`prefers-reduced-transparency: reduce`: panels become `--color-panel` with no blur, aurora at 40%.
+`prefers-reduced-motion: reduce`: the aurora stops, the decrypt is skipped.
 
 ## Type
 
-| Role | Font | Size / line height | Notes |
+| Role | Font | Size | Notes |
 |---|---|---|---|
-| Display | Instrument Serif | 56/60, 40/44 | Page titles; italics used for one accent word ("*who* sees what") |
-| Numeral | Instrument Serif | 72/72, tabular | Overview stats, integrity counts |
-| Kicker | JetBrains Mono | 11/16, uppercase, +0.14em tracking, `--ink-3` | `01 — DISCOVERY` |
-| UI | Instrument Sans | 14/20, 13/18 | Body, controls, table headers (500 weight) |
-| Data | JetBrains Mono | 13/20, tabular | SQL, cell values, hashes |
+| Display | Newsreader (variable, optical size) | 54/58 desktop, 40/43 phone | Page titles. One accent word in *italic*, coloured `--color-accent`. |
+| Numeral | Newsreader | 56 desktop, 44 phone, tabular | Overview stats |
+| Kicker | Geist Mono | 11/16, uppercase, +0.14em, `--color-ink-3` | One per page, above the title, plain words only (`ROLE COMPARISON`) |
+| UI | Geist | 15 deck, 13 to 13.5 controls and body | |
+| Data | Geist Mono | 12.5 to 13.5, tabular | SQL, cell values, hashes, timestamps |
 
-All three fonts are free on Google Fonts. Self-host them (`@fontsource`) so the demo works offline.
+All self-hosted through `@fontsource-variable/*`, so the demo works offline.
 
 ## Signature components
 
-### MaskedValue
+### MaskedValue (`web/src/components/MaskedValue.tsx`)
 
 The one place masking becomes visible. Input: the **server's** masked string plus the action that
-was applied.
+was applied. It never receives an unmasked value it isn't entitled to.
 
-- `FULL`: plain mono text.
-- `PARTIAL`: hidden characters render as small rounded bars (`--masked`, 35% opacity, 0.6em wide);
-  revealed characters render as text: `▮▮▮▮▮▮2345`.
-- `REDACT`: one continuous rounded bar the width of the original column, plus a lock glyph on hover
-  with the tooltip "Redacted by policy *support v4*".
-- `HASH`: `tok_a8f2…` in `--ink-2` with a dotted underline; copyable.
-- `AGGREGATE_ONLY` (suppressed group): `≤k` chip in `--fin`.
-- `DENIED` column: the header shows a coral strike-through and the cells are empty.
+- `FULL`: plain mono text. Numbers are formatted as rupees (`₹14,694.85`) only for
+  `FINANCIAL_CONFIDENTIAL` columns (`currency` prop); IDs stay plain.
+- `PARTIAL`: each run of mask characters renders as one rounded `.mask-bar` (`--color-accent` at
+  30%) of the same width in `ch`; revealed characters render as text.
+- `REDACT`: one bar `width` ch wide with the tooltip "Redacted by policy" and a screen-reader label.
+- `HASH`: `tok_…` in `--color-ink-2` with a dotted underline.
+- `SCRUB`: free text with each `[PHONE]`, `[PAN]`, `[CARD]`, `[EMAIL]`, `[AADHAAR]` token drawn as a
+  small `--color-pii` chip.
+- `null`: muted `null`.
+
+Known gap: `PARTIAL` uses `X` as the mask character, so a revealed `X` (possible in a PAN) would be
+drawn as a bar. Phase 3 should return `show_first` / `show_last` per column so the UI doesn't have
+to guess.
 
 ### Decrypt transition
 
-When the role or policy changes, each cell whose value changed scrambles through the glyphs
-`A–Z 0–9 ░ ▒ ▓ ◆ ◇` for 280–520ms (staggered 18ms per column and 6ms per row, capped at 600ms total),
-then settles on the new server value, left to right. Scramble glyphs are **random**. They are never
-derived from any value, and the client only ever has masked strings.
-`prefers-reduced-motion`: a 120ms crossfade instead.
+When the role changes, each cell scrambles through random glyphs from
+`ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&*` (same-width mono characters, so nothing shifts) and settles
+left to right on the server value over 280 to 520ms, staggered 18ms per column and 6ms per row,
+capped at 200ms of stagger. Glyphs are **random**, never derived from any value. Frames are written
+straight to the DOM from `requestAnimationFrame` (no React state per frame), and a timer always
+finishes the transition even if the tab is hidden. Reduced motion skips it.
 
-### Sensitivity chip
+### Label chip, decision badge, action tag (`web/src/components/ui.tsx`)
 
-A pill with a 6px dot and the label in Kicker style: `● PII_HIGH`, `● FINANCIAL`, `◌ REVIEW`
-(dashed). Confidence is shown as a 2px bar under the chip.
-
-### Decision badge
-
-`ALLOWED` (mint), `MASKED` (indigo), `DENIED` (coral). Mono and uppercase, with a soft-tinted
-background at 12% opacity.
+- Label chip: mono, uppercase, full pill, tinted 10% with a 25% inner ring: `PII HIGH`, `FINANCIAL`,
+  `REVIEW`.
+- Decision badge: `ALLOWED` (allowed), `MASKED` (accent), `DENIED` (denied), mono on a 10% tint.
+- Action tag: the masking action in plain words (`Partial last 4`, `Totals only groups of 5+`).
 
 ## Layout
 
-- A left rail (72px icons, expanding to 232px) on glass, with a top bar showing the **engine pill**
-  (SQLite / PostgreSQL), the **role pill** (from the session, read-only) and the user menu.
-- Content max width 1440px. 12-column grid, 24px gutters. Sections are separated by a hairline and a
-  kicker, not by more boxes.
-- Each page opens editorially: a kicker, a serif display title, then a one-line deck in `--ink-2`.
+- Desktop: a 216px left rail (wordmark, seven sections, a one-line safety note at the bottom) and a
+  top bar with the **engine toggle** (SQLite / PostgreSQL) and the **session chip**.
+- Phone (under 768px): the rail becomes a sticky, horizontally scrolling tab strip under the
+  wordmark; the active tab scrolls into view. Every multi-column grid collapses to one column.
+  Wide tables scroll inside their panel, never the page.
+- Content max width 1480px, 12-column grid, 24px gaps.
+- Each page opens editorially: kicker, serif display title, a one-line deck in `--color-ink-2`, and
+  a "Sample data" tag while the screen runs on mock data.
 
 ## Motion
 
-Use Motion (framer-motion). Ease `cubic-bezier(.2,.8,.2,1)`, durations 160 / 240 / 400ms. Panels
-enter with an 8px rise plus fade. Aurora drift is CSS only. Nothing loops except the aurora.
-Everything honours `prefers-reduced-motion`.
+Motion (`motion/react`). Ease `cubic-bezier(.2,.8,.2,1)`. Page changes: 8px rise plus fade, 220ms.
+The active rail item and segmented controls slide with a spring (`layoutId`). Chart bars grow once
+on load. Nothing loops except the aurora. Everything honours `prefers-reduced-motion`.
 
 ## Components
 
-shadcn/ui primitives (Button, Select, Tabs, Dialog, Tooltip, DropdownMenu, Switch, Toast), restyled
-to these tokens. TanStack Table for grids, CodeMirror 6 for SQL (custom theme from these tokens),
-Recharts for charts (lines 1.5px, no gridlines except hairline baselines).
+Built in house on Tailwind v4 so far (Glass, PageHeader, PanelTitle, Segmented, Button, SqlBlock,
+EmptyState). Phase 4 adds CodeMirror 6 for SQL with a theme from these tokens, and TanStack Table for
+large grids. Icons: Phosphor only, regular weight, fill for the active item.
 
 ## Accessibility
 
-- Body text on glass must reach 4.5:1 contrast **at the brightest aurora point**. Check it with a
-  screenshot, not just the token value.
-- Focus: a 2px `--accent` ring with a 2px offset on every interactive element.
-- Every semantic colour is paired with text.
-- Every screen works by keyboard. The role-comparison grid is navigable with the arrow keys.
+- Body text on glass reaches 4.5:1 at the brightest aurora point. Check with a screenshot.
+- Focus: a 2px `--color-accent` outline with a 2px offset on every interactive element.
+- Every semantic colour is paired with text. Masked values carry a screen-reader label
+  ("5761, 6 characters hidden").
+- Segmented controls are `radiogroup`s; the rail uses `aria-current="page"`.
 
 ## Brand
 
-The wordmark is a placeholder until the logo arrives: **Cipher** in Instrument Serif italic, with a
-mono bracket glyph `⟦ ⟧` around a single masked bar. Logo animation is planned for phase 5.
+The wordmark is a placeholder until the logo arrives: **Cipher** in Newsreader italic followed by a
+small chartreuse mask bar. Logo animation is planned for phase 5.
