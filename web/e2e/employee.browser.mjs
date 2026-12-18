@@ -54,7 +54,7 @@ try {
   assert.ok(await button(support, 'Open case').isDisabled())
   await support.getByLabel('Case type').selectOption('Dispute')
   await button(support, 'Open case').click()
-  await support.getByText('Request temporary access').click()
+  await support.getByText('Request temporary access', { exact: true }).click()
   await support.getByRole('checkbox', { name: 'Mobile' }).check()
   await support.getByLabel('Business reason').selectOption('Verify callback')
   await button(support, 'Send request').click()
@@ -67,7 +67,7 @@ try {
     ['Cases & access', 'Approve for 15 minutes'],
   ]) {
     await admin.getByRole('link', { name: link, exact: true }).click()
-    await admin.getByText(marker, { exact: true }).first().waitFor()
+    await admin.getByText(marker, { exact: true }).filter({ visible: true }).first().waitFor()
     if (link === 'Policies') {
       await button(admin, 'Simulate impact').click()
       await admin.getByText(/effective rule changes/).waitFor()
