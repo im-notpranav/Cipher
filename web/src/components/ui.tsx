@@ -71,7 +71,7 @@ export function DecisionBadge({ decision }: { decision: Decision }) {
 }
 
 const ACTION_STYLE: Record<MaskAction, string> = {
-  FULL: 'text-ink-2 ring-white/12',
+  FULL: 'text-ink-2 ring-fg/12',
   SCRUB: 'text-accent ring-accent/30',
   PARTIAL: 'text-accent ring-accent/30',
   HASH: 'text-accent ring-accent/30',
@@ -94,7 +94,7 @@ export function Segmented<T extends string>({
   options, value, onChange, label, id,
 }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; label: string; id: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="relative inline-flex flex-wrap gap-1 rounded-xl bg-black/25 p-1 ring-1 ring-white/8 ring-inset">
+    <div role="radiogroup" aria-label={label} className="relative inline-flex flex-wrap gap-1 rounded-xl bg-sink/25 p-1 ring-1 ring-fg/8 ring-inset">
       {options.map((o) => {
         const active = o.value === value
         return (
@@ -126,7 +126,7 @@ export function Segmented<T extends string>({
 /** Where the numbers on a screen came from. `synthetic` marks server-generated example rows. */
 export function SourceTag({ text, synthetic = false }: { text: string; synthetic?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-2 self-start rounded-full px-3 py-1 text-[12px] text-ink-2 ring-1 ring-white/10 ring-inset md:self-end">
+    <span className="inline-flex items-center gap-2 self-start rounded-full px-3 py-1 text-[12px] text-ink-2 ring-1 ring-fg/10 ring-inset md:self-end">
       <span className={cx('h-1.5 w-1.5 rounded-full', synthetic ? 'bg-fin' : 'bg-allowed')} aria-hidden />
       {text}
     </span>
@@ -147,7 +147,7 @@ export function SqlEditor({ value, onChange, onRun, label, rows = 6 }: {
       onKeyDown={(e) => {
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onRun() }
       }}
-      className="block w-full resize-y bg-black/20 px-5 py-4 font-mono text-[13px] leading-6 text-ink-1 outline-none placeholder:text-ink-3 focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-inset"
+      className="block w-full resize-y bg-sink/20 px-5 py-4 font-mono text-[13px] leading-6 text-ink-1 outline-none placeholder:text-ink-3 focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-inset"
     />
   )
 }
@@ -157,7 +157,7 @@ export function Loading({ rows = 4, label = 'Loading' }: { rows?: number; label?
   return (
     <div role="status" aria-label={label} className="space-y-3 px-5 py-5">
       {Array.from({ length: rows }, (_, i) => (
-        <span key={i} className="block h-3 animate-pulse rounded-full bg-white/[0.06] motion-reduce:animate-none" style={{ width: `${92 - i * 11}%` }} />
+        <span key={i} className="skeleton block h-3 rounded-full" style={{ width: `${92 - i * 11}%`, animationDelay: `${i * 90}ms` }} />
       ))}
     </div>
   )
@@ -178,7 +178,7 @@ export function ErrorNote({ code, text, action }: { code: string; text: string; 
 
 /** Shared look for inputs and selects on glass. */
 export const FIELD =
-  'rounded-lg bg-black/25 px-2.5 py-1.5 text-[13px] text-ink-1 ring-1 ring-white/10 ring-inset outline-none transition focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50'
+  'rounded-lg bg-sink/25 px-2.5 py-1.5 text-[13px] text-ink-1 ring-1 ring-fg/10 ring-inset outline-none transition focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50'
 
 /** A pressed/unpressed chip, used for label and table toggles. */
 export function Toggle({ pressed, onChange, children, disabled, className }: {
@@ -192,7 +192,7 @@ export function Toggle({ pressed, onChange, children, disabled, className }: {
       onClick={() => onChange(!pressed)}
       className={cx(
         'rounded-lg px-2.5 py-1 text-[12.5px] ring-1 ring-inset transition-colors disabled:opacity-50',
-        pressed ? 'bg-accent/12 text-ink-1 ring-accent/40' : 'text-ink-2 ring-white/10 hover:text-ink-1',
+        pressed ? 'bg-accent/12 text-ink-1 ring-accent/40' : 'text-ink-2 ring-fg/10 hover:text-ink-1',
         className,
       )}
     >
@@ -207,8 +207,8 @@ export function Button({ variant = 'primary', className, ...rest }: ComponentPro
       className={cx(
         'inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-[13px] font-medium whitespace-nowrap transition active:translate-y-px disabled:opacity-50',
         variant === 'primary'
-          ? 'bg-accent text-accent-ink hover:bg-[#d4fa7a]'
-          : 'text-ink-1 ring-1 ring-white/12 ring-inset hover:bg-white/6',
+          ? 'bg-accent text-accent-ink hover:bg-[color-mix(in_oklab,var(--color-accent),white_15%)]'
+          : 'text-ink-1 ring-1 ring-fg/12 ring-inset hover:bg-fg/6',
         className,
       )}
       {...rest}
@@ -246,7 +246,7 @@ export function SqlBlock({ sql, numbered = false, className }: { sql: string; nu
 export function EmptyState({ icon, title, body, action }: { icon: ReactNode; title: string; body: string; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-start gap-4 px-6 py-14 md:px-10">
-      <span className="grid h-11 w-11 place-items-center rounded-xl text-ink-2 ring-1 ring-white/10 ring-inset">{icon}</span>
+      <span className="grid h-11 w-11 place-items-center rounded-xl text-ink-2 ring-1 ring-fg/10 ring-inset">{icon}</span>
       <div>
         <h2 className="font-display text-[28px] leading-tight text-ink-1">{title}</h2>
         <p className="mt-2 max-w-[56ch] text-[14px] leading-relaxed text-ink-2">{body}</p>

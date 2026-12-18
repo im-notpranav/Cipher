@@ -1,31 +1,37 @@
 import { useEffect, useRef, useState, type ComponentType } from 'react'
 import {
   ColumnsIcon, FingerprintIcon, ListChecksIcon, MagnifyingGlassIcon, ShieldCheckIcon,
-  SignOutIcon, SquaresFourIcon, TerminalWindowIcon, type IconProps,
+  SquaresFourIcon, TerminalWindowIcon, type IconProps,
 } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { LogoMark, LogoType } from './components/Logo'
+import { PersonaSwitch } from './components/PersonaSwitch'
 import { SignIn } from './components/SignIn'
-import { EmptyState, Glass, Segmented } from './components/ui'
+import { ThemeToggle } from './components/ThemeToggle'
+import { Segmented } from './components/ui'
 import { api, type Connection } from './lib/api'
+import { useDismissBoot } from './lib/boot'
 import { cx } from './lib/cx'
-import { ENGINE_NAME, initials } from './lib/roles'
+import { ENGINE_NAME } from './lib/roles'
 import { useLoad, useSession } from './lib/session'
+import { Audit } from './screens/Audit'
 import { Compare } from './screens/Compare'
 import { Console } from './screens/Console'
 import { Discovery } from './screens/Discovery'
+import { Integrity } from './screens/Integrity'
 import { Overview } from './screens/Overview'
 import { Policies } from './screens/Policies'
 
 type Route = 'overview' | 'discovery' | 'console' | 'compare' | 'policies' | 'audit' | 'integrity'
 
-const NAV: { id: Route; label: string; icon: ComponentType<IconProps>; phase?: string }[] = [
+const NAV: { id: Route; label: string; icon: ComponentType<IconProps> }[] = [
   { id: 'overview', label: 'Overview', icon: SquaresFourIcon },
   { id: 'discovery', label: 'Discovery', icon: MagnifyingGlassIcon },
   { id: 'console', label: 'Console', icon: TerminalWindowIcon },
   { id: 'compare', label: 'Compare', icon: ColumnsIcon },
   { id: 'policies', label: 'Policies', icon: ShieldCheckIcon },
-  { id: 'audit', label: 'Audit', icon: ListChecksIcon, phase: 'The audit explorer and chain verification are being wired next.' },
-  { id: 'integrity', label: 'Integrity', icon: FingerprintIcon, phase: 'The before and after fingerprint report is being wired next.' },
+  { id: 'audit', label: 'Audit', icon: ListChecksIcon },
+  { id: 'integrity', label: 'Integrity', icon: FingerprintIcon },
 ]
 
 const readRoute = (): Route => {
@@ -34,13 +40,14 @@ const readRoute = (): Route => {
 }
 
 export default function App() {
-  const { status } = useSession()
+  const { status, me } = useSession()
+  useDismissBoot(status !== 'loading')
   return (
     <div className="relative min-h-[100dvh]">
       <div className="aurora" aria-hidden><span className="ember" /></div>
       <div className="grain" aria-hidden />
       <div className="relative z-10">
-        {status === 'signed-in' ? <Shell /> : status === 'loading' ? null : <SignIn />}
+        {status === 'signed-in' ? <Shell key={me?.username} /> : status === 'loading' ? null : <SignIn />}
       </div>
     </div>
   )
@@ -60,8 +67,6 @@ function Shell() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
-  const current = NAV.find((n) => n.id === route)!
-
   return (
     <div className="mx-auto flex max-w-[1480px] flex-col md:flex-row">
       <Rail route={route} />
@@ -80,11 +85,8 @@ function Shell() {
             {route === 'compare' && <Compare connection={connection} />}
             {route === 'discovery' && <Discovery connection={connection} />}
             {route === 'policies' && <Policies connection={connection} />}
-            {current.phase && (
-              <Glass className="mt-2">
-                <EmptyState icon={<current.icon size={20} />} title={current.label} body={current.phase} />
-              </Glass>
-            )}
+            {route === 'audit' && <Audit />}
+            {route === 'integrity' && <Integrity />}
           </motion.main>
         </AnimatePresence>
       </div>
@@ -94,9 +96,9 @@ function Shell() {
 
 function Wordmark() {
   return (
-    <a href="#/overview" className="flex items-baseline gap-2 rounded-md">
-      <span className="font-display text-[28px] leading-none text-ink-1 italic">Cipher</span>
-      <span className="mb-0.5 h-1.5 w-3 self-end rounded-[2px] bg-accent" aria-hidden />
+    <a href="#/overview" aria-label="Cipher, overview" className="flex items-center gap-2.5 rounded-md">
+      <LogoMark size={34} />
+      <LogoType />
     </a>
   )
 }
@@ -117,7 +119,7 @@ function Rail({ route }: { route: Route }) {
     >
       <Wordmark />
       <ul ref={list} className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto md:mx-0 md:mt-6 md:flex-col md:overflow-visible">
-        {NAV.map(({ id, label, icon: Icon, phase }) => {
+        {NAV.map(({ id, label, icon: Icon }) => {
           const active = id === route
           return (
             <li key={id} className="shrink-0">
@@ -132,13 +134,12 @@ function Rail({ route }: { route: Route }) {
                 {active && (
                   <motion.span
                     layoutId="rail-active"
-                    className="absolute inset-0 rounded-xl bg-white/[0.07] ring-1 ring-white/10 ring-inset"
+                    className="absolute inset-0 rounded-xl bg-[var(--glass-strong)] shadow-[var(--shadow)] ring-1 ring-[var(--glass-edge)] ring-inset"
                     transition={{ type: 'spring', stiffness: 420, damping: 36 }}
                   />
                 )}
                 <Icon size={18} weight={active ? 'fill' : 'regular'} className={cx('relative', active && 'text-accent')} />
                 <span className="relative">{label}</span>
-                {phase && <span className="relative ml-auto hidden h-1 w-1 rounded-full bg-ink-3/60 md:block" title="Being wired next" />}
               </a>
             </li>
           )
@@ -152,9 +153,8 @@ function Rail({ route }: { route: Route }) {
 }
 
 function TopBar({ connections, value, onChange }: { connections: Connection[]; value?: string; onChange: (id: string) => void }) {
-  const { me, signOut } = useSession()
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 py-5 md:py-7">
+    <div className="relative z-30 flex flex-wrap items-center justify-between gap-3 py-5 md:py-7">
       {connections.length > 0 && value ? (
         <Segmented
           id="engine"
@@ -164,22 +164,9 @@ function TopBar({ connections, value, onChange }: { connections: Connection[]; v
           options={connections.map((c) => ({ value: c.id, label: ENGINE_NAME[c.engine] ?? c.engine }))}
         />
       ) : <span />}
-      <div className="glass flex items-center gap-3 rounded-2xl py-1.5 pr-1.5 pl-1.5">
-        <span className="grid h-8 w-8 place-items-center rounded-xl bg-accent/12 font-mono text-[12px] text-accent ring-1 ring-accent/25 ring-inset" aria-hidden>
-          {initials(me!.display_name)}
-        </span>
-        <span className="text-[13px] leading-tight">
-          <span className="block text-ink-1">{me!.display_name}</span>
-          <span className="block text-[11.5px] text-ink-3">{me!.role_name}</span>
-        </span>
-        <button
-          onClick={() => void signOut()}
-          className="ml-1 grid h-8 w-8 place-items-center rounded-xl text-ink-2 transition-colors hover:bg-white/6 hover:text-ink-1"
-          aria-label="Sign out"
-          title="Sign out"
-        >
-          <SignOutIcon size={16} />
-        </button>
+      <div className="flex items-center gap-2.5">
+        <ThemeToggle />
+        <PersonaSwitch />
       </div>
     </div>
   )

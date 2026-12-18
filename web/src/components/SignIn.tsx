@@ -81,12 +81,12 @@ export function SignIn() {
         <Glass className="overflow-hidden">
           <fieldset>
             <legend className="sr-only">Demo employee</legend>
-            <ul className="divide-y divide-white/6">
+            <ul className="divide-y divide-fg/6">
               {PERSONAS.map((p) => (
                 <li key={p.username}>
-                  <label className={cx('flex cursor-pointer items-center gap-4 px-5 py-3.5 transition-colors has-focus-visible:ring-2 has-focus-visible:ring-accent/60 has-focus-visible:ring-inset', username === p.username ? 'bg-white/[0.06]' : 'hover:bg-white/[0.03]')}>
+                  <label className={cx('flex cursor-pointer items-center gap-4 px-5 py-3.5 transition-colors has-focus-visible:ring-2 has-focus-visible:ring-accent/60 has-focus-visible:ring-inset', username === p.username ? 'bg-fg/[0.06]' : 'hover:bg-fg/[0.03]')}>
                     <input type="radio" name="persona" value={p.username} checked={username === p.username} onChange={() => setUsername(p.username)} className="sr-only" />
-                    <span className={cx('grid h-9 w-9 shrink-0 place-items-center rounded-xl font-mono text-[12px] ring-1 ring-inset', username === p.username ? 'bg-accent/12 text-accent ring-accent/30' : 'text-ink-2 ring-white/10')} aria-hidden>
+                    <span className={cx('grid h-9 w-9 shrink-0 place-items-center rounded-xl font-mono text-[12px] ring-1 ring-inset', username === p.username ? 'bg-accent/12 text-accent ring-accent/30' : 'text-ink-2 ring-fg/10')} aria-hidden>
                       {initials(p.name)}
                     </span>
                     <span className="min-w-0">
@@ -104,12 +104,12 @@ export function SignIn() {
           <label className="block">
             <span className="text-[12.5px] text-ink-2">Username</span>
             <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required
-              className="mt-1.5 w-full rounded-xl bg-black/30 px-3 py-2 font-mono text-[13px] text-ink-1 ring-1 ring-white/10 outline-none ring-inset focus:ring-accent/60" />
+              className="mt-1.5 w-full rounded-xl bg-sink/30 px-3 py-2 font-mono text-[13px] text-ink-1 ring-1 ring-fg/10 outline-none ring-inset focus:ring-accent/60" />
           </label>
           <label className="block">
             <span className="text-[12.5px] text-ink-2">Password</span>
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required
-              className="mt-1.5 w-full rounded-xl bg-black/30 px-3 py-2 font-mono text-[13px] text-ink-1 ring-1 ring-white/10 outline-none ring-inset focus:ring-accent/60" />
+              className="mt-1.5 w-full rounded-xl bg-sink/30 px-3 py-2 font-mono text-[13px] text-ink-1 ring-1 ring-fg/10 outline-none ring-inset focus:ring-accent/60" />
           </label>
           {error && <p role="alert" className="text-[12.5px] text-denied">{error}</p>}
           <Button type="submit" disabled={busy} className="justify-center">

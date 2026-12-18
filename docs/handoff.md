@@ -300,3 +300,12 @@ Docker initially failed with Virtual Machine Platform disabled. After it was ena
 `docker info` reported Linux engine 29.10.1. The live checks used PostgreSQL 17 Alpine.
 The nine-table bank produced matching SQLite and PostgreSQL digests and matching auditor
 query results. The original SQLite file and the protected gateway tests remain unchanged.
+
+## Claude Code, 2026-12-18: Audit and Integrity screens built at the user's request
+
+The user asked Claude Code to finish the remaining phase 4 screens, so `web/src/screens/Audit.tsx`
+and `web/src/screens/Integrity.tsx` now exist (Codex-owned per AGENTS.md). Codex may restyle or
+replace them. The login screen is no longer shown in dev when `CIPHER_DEMO_PASSWORD` is set for the
+Vite dev server: the app signs in as `arjun` and the top-bar persona menu signs in as other seeded
+users. The role still comes from the server session. `vite build` never receives the password.
+`web/e2e/` may need its sign-in steps updated for this.

@@ -2,12 +2,119 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cipher</title>
-    <meta name="color-scheme" content="dark" />
+    <meta name="description" content="Cipher, the PII masking gateway. Secure data, controlled access, complete trust." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#05080d" />
+    <script>
+      // Apply the saved theme before first paint, so a reload never flashes the other theme.
+      try {
+        if (localStorage.getItem('cipher-theme') === 'light') {
+          document.documentElement.dataset.theme = 'light'
+          document.querySelector('meta[name="theme-color"]').content = '#edf2f6'
+        }
+      } catch {}
+    </script>
+    <style>
+      /* Boot loader. It paints before the CSS bundle, so it carries its own copy of the theme
+         colours (--color-abyss, ink and accent in src/index.css). Keep the two in step. */
+      html { background: #05080d; }
+      html[data-theme="light"] { background: #edf2f6; }
+      #boot {
+        --b-bg: #05080d; --b-ink: #eaf0f5; --b-ink2: #a5b1bf; --b-ink3: #6f7c8c;
+        --b-acc: #22c8e5; --b-acc-hi: #8ff0ff; --b-acc-lo: #0e7fb8;
+        position: fixed; inset: 0; z-index: 100;
+        display: grid; place-content: center; justify-items: center; gap: 22px;
+        background: radial-gradient(70vmax 70vmax at 50% 44%, color-mix(in oklab, var(--b-acc) 9%, var(--b-bg)), var(--b-bg) 62%);
+        transition: opacity 450ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 450ms;
+      }
+      html[data-theme="light"] #boot {
+        --b-bg: #edf2f6; --b-ink: #0b1520; --b-ink2: #475466; --b-ink3: #7a8798;
+        --b-acc: #0a7f99; --b-acc-hi: #22c8e5; --b-acc-lo: #075a70;
+      }
+      #boot.boot-out { opacity: 0; visibility: hidden; }
+      #boot .boot-mark { width: 96px; height: 96px; overflow: visible; transition: transform 450ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+      #boot.boot-out .boot-mark { transform: scale(1.12); }
+      #boot .bo-c { stroke-dasharray: 1; stroke-dashoffset: 1; animation: bo-draw 900ms cubic-bezier(0.65, 0, 0.35, 1) 80ms forwards; }
+      #boot .bo-db rect { opacity: 0.22; animation: bo-stack 1500ms ease-in-out infinite; }
+      #boot .bo-db .d2 { animation-delay: 180ms; }
+      #boot .bo-db .d1 { animation-delay: 360ms; }
+      #boot .bo-comet { stroke-dasharray: 14 86; animation: bo-orbit 1600ms linear infinite; }
+      #boot .bo-px rect { opacity: 0; animation: bo-px 1600ms cubic-bezier(0.3, 0, 0.3, 1) infinite; }
+      #boot .bo-px rect:nth-child(2) { animation-delay: 220ms; }
+      #boot .bo-px rect:nth-child(3) { animation-delay: 440ms; }
+      #boot .bo-px rect:nth-child(4) { animation-delay: 660ms; }
+      #boot .bo-px rect:nth-child(5) { animation-delay: 880ms; }
+      #boot .boot-label {
+        margin: 0; font: 500 11px/16px ui-monospace, "Cascadia Mono", "Geist Mono Variable", monospace;
+        letter-spacing: 0.22em; text-transform: uppercase; color: var(--b-ink3);
+      }
+      #boot .boot-bar { width: 136px; height: 2px; border-radius: 2px; overflow: hidden; background: color-mix(in oklab, var(--b-ink) 10%, transparent); }
+      #boot .boot-bar i { display: block; width: 40%; height: 100%; background: linear-gradient(90deg, transparent, var(--b-acc), transparent); animation: bo-sweep 1200ms ease-in-out infinite; }
+      @keyframes bo-draw { to { stroke-dashoffset: 0; } }
+      @keyframes bo-stack { 0%, 100% { opacity: 0.22; } 35%, 65% { opacity: 1; } }
+      @keyframes bo-orbit { to { stroke-dashoffset: -100; } }
+      @keyframes bo-px { 0% { opacity: 0; transform: translateX(-5px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateX(7px); } }
+      @keyframes bo-sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+      @media (prefers-reduced-motion: reduce) {
+        #boot, #boot * { animation: none !important; }
+        #boot .boot-mark { transition: none; }
+        #boot .bo-c { stroke-dashoffset: 0; }
+        #boot .bo-db rect, #boot .bo-px rect { opacity: 1; }
+        #boot .bo-comet { display: none; }
+        #boot .boot-bar i { width: 100%; opacity: 0.5; }
+      }
+    </style>
   </head>
   <body>
+    <!-- Boot loader: removed by useDismissBoot (src/lib/boot.ts) once the session is known. -->
+    <div id="boot" role="status" aria-live="polite">
+      <svg class="boot-mark" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <linearGradient id="bo-steel" x1="0.15" y1="0" x2="0.85" y2="1">
+            <stop offset="0" style="stop-color: var(--b-ink)" />
+            <stop offset="0.55" style="stop-color: var(--b-ink3)" />
+            <stop offset="1" style="stop-color: var(--b-ink2)" />
+          </linearGradient>
+          <linearGradient id="bo-db" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" style="stop-color: var(--b-acc-hi)" />
+            <stop offset="1" style="stop-color: var(--b-acc-lo)" />
+          </linearGradient>
+          <!-- The orbit's far half passes behind the C, its near half in front. -->
+          <clipPath id="bo-far"><rect x="-20" y="-20" width="104" height="52" transform="rotate(-24 32 32)" /></clipPath>
+          <clipPath id="bo-near"><rect x="-20" y="32" width="104" height="52" transform="rotate(-24 32 32)" /></clipPath>
+        </defs>
+        <path d="M4 32 A28 10 0 0 1 60 32" transform="rotate(-24 32 32)" fill="none" style="stroke: var(--b-acc)" stroke-width="2.6" stroke-linecap="round" opacity="0.4" />
+        <g clip-path="url(#bo-far)">
+          <path class="bo-comet" d="M4 32 A28 10 0 1 1 60 32 A28 10 0 1 1 4 32" transform="rotate(-24 32 32)" pathLength="100" fill="none" style="stroke: var(--b-acc-hi)" stroke-width="3.2" stroke-linecap="round" />
+        </g>
+        <path class="bo-c" d="M44.97 20.3 A19 19 0 1 0 44.97 43.7" pathLength="1" fill="none" stroke="url(#bo-steel)" stroke-width="9" />
+        <g class="bo-db" fill="url(#bo-db)">
+          <rect class="d1" x="22" y="23.6" width="16" height="4.8" rx="2.4" />
+          <rect class="d2" x="22" y="29.6" width="16" height="4.8" rx="2.4" />
+          <rect class="d3" x="22" y="35.6" width="16" height="4.8" rx="2.4" />
+        </g>
+        <path d="M60 32 A28 10 0 0 1 4 32" transform="rotate(-24 32 32)" fill="none" style="stroke: var(--b-acc)" stroke-width="2.6" stroke-linecap="round" />
+        <g clip-path="url(#bo-near)">
+          <path class="bo-comet" d="M4 32 A28 10 0 1 1 60 32 A28 10 0 1 1 4 32" transform="rotate(-24 32 32)" pathLength="100" fill="none" style="stroke: var(--b-acc-hi)" stroke-width="3.2" stroke-linecap="round" />
+        </g>
+        <!-- Data pixels dissolving to the right: the mask at work. -->
+        <g class="bo-px" style="fill: var(--b-acc)">
+          <rect x="51" y="23" width="3" height="3" rx="0.5" />
+          <rect x="56" y="28" width="2.4" height="2.4" rx="0.4" />
+          <rect x="52" y="32.5" width="3" height="3" rx="0.5" />
+          <rect x="58" y="37" width="2" height="2" rx="0.4" />
+          <rect x="53" y="41" width="2.4" height="2.4" rx="0.4" />
+        </g>
+      </svg>
+      <p class="boot-label">Securing session</p>
+      <div class="boot-bar" aria-hidden="true"><i></i></div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

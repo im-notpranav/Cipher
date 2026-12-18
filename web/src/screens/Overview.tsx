@@ -127,7 +127,7 @@ function Coverage({ connection }: { connection: string }) {
               <Seg n={pii} total={cols.length} cls="bg-pii" />
               <Seg n={fin} total={cols.length} cls="bg-fin" />
               <Seg n={review} total={cols.length} cls="bg-review/70" />
-              <Seg n={clean} total={cols.length} cls="bg-white/10" />
+              <Seg n={clean} total={cols.length} cls="bg-fg/10" />
             </span>
             <span className="w-14 text-right font-mono text-[12px] text-ink-3 tabular">{pii + fin}/{cols.length}</span>
           </li>
@@ -158,7 +158,7 @@ function RecentEvents() {
   if (!events.data) return <Loading rows={6} />
   if (!events.data.length) return <p className="px-5 py-6 text-[13px] text-ink-3">No events yet.</p>
   return (
-    <ol className="divide-y divide-white/6">
+    <ol className="divide-y divide-fg/6">
       {events.data.map((e) => (
         <li key={e.seq} className="grid grid-cols-[auto_1fr_auto] items-start gap-x-4 px-5 py-3">
           <span className="pt-0.5 font-mono text-[11.5px] text-ink-3">{new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
@@ -175,7 +175,7 @@ function RecentEvents() {
 
 function Stat({ label, value, suffix, tone, children }: { label: string; value: string; suffix?: string; tone?: 'denied'; children: ReactNode }) {
   return (
-    <div className="border-white/8 px-5 py-5 not-first:border-l max-lg:nth-3:border-l-0 max-lg:nth-[n+3]:border-t md:px-6 md:py-6">
+    <div className="border-fg/8 px-5 py-5 not-first:border-l max-lg:nth-3:border-l-0 max-lg:nth-[n+3]:border-t md:px-6 md:py-6">
       <p className="text-[12.5px] text-ink-2">{label}</p>
       <p className="mt-2 flex items-baseline gap-2">
         <span className={`font-display text-[44px] leading-none tracking-[-0.02em] tabular md:text-[56px] ${tone === 'denied' ? 'text-denied' : 'text-ink-1'}`}>{value}</span>
@@ -221,7 +221,7 @@ function ActivityChart({ activity }: { activity: OverviewData['activity'] }) {
             <motion.div
               key={a.hour}
               title={`${String(a.hour).padStart(2, '0')}:00 UTC  allowed ${a.allowed}, masked ${a.masked}, denied ${a.denied}`}
-              className="flex min-w-0 flex-1 origin-bottom flex-col-reverse overflow-hidden rounded-t-[4px] bg-white/[0.04]"
+              className="flex min-w-0 flex-1 origin-bottom flex-col-reverse overflow-hidden rounded-t-[4px] bg-fg/[0.04]"
               style={{ height: `${Math.max((sum / max) * 100, 2)}%` }}
               initial={reduce ? false : { scaleY: 0 }}
               animate={{ scaleY: 1 }}

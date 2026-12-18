@@ -236,7 +236,7 @@ export function Policies({ connection }: { connection?: Connection }) {
                 {versions.error ? <ErrorNote code={versions.error.error.reason_code} text={reasonText(versions.error.error)} />
                   : !versions.data ? <Loading rows={3} label="Loading versions" />
                     : (
-                      <ol className="divide-y divide-white/[0.06]">
+                      <ol className="divide-y divide-fg/[0.06]">
                         {versions.data.slice(0, 8).map((v) => (
                           <li key={v.version} className="flex items-baseline justify-between gap-3 px-5 py-2.5 text-[12.5px]">
                             <span className="font-mono text-ink-1">v{v.version}</span>
@@ -281,7 +281,7 @@ function Matrix({ role, onPick, draftOf, storedOf, isDirty }: {
             <tr className="text-[12px] text-ink-3">
               <th scope="col" className="px-5 py-3 font-normal">Rule for</th>
               {DATA_ROLES.map((r) => (
-                <th key={r} scope="col" className={cx('px-4 py-3 font-normal', r === role && 'bg-white/[0.04]')}>
+                <th key={r} scope="col" className={cx('px-4 py-3 font-normal', r === role && 'bg-fg/[0.04]')}>
                   <button onClick={() => onPick(r)} aria-pressed={r === role}
                     className={cx('rounded-md transition-colors', r === role ? 'text-ink-1' : 'hover:text-ink-1')}>
                     {ROLE_NAME[r]}{isDirty(r) && <span className="ml-1 text-accent" aria-label="unsaved changes">•</span>}
@@ -303,7 +303,7 @@ function Matrix({ role, onPick, draftOf, storedOf, isDirty }: {
                   const rule = d && row.pick(d)
                   const changed = !!d && !!s && stable(rule) !== stable(row.pick(s))
                   return (
-                    <td key={r} className={cx('px-4 py-2.5', r === role && 'bg-white/[0.04]')}>
+                    <td key={r} className={cx('px-4 py-2.5', r === role && 'bg-fg/[0.04]')}>
                       <span className="inline-flex items-center gap-1.5">
                         {rule ? <ActionTag action={rule.action} detail={ruleDetail(rule)} />
                           : <span className={cx('text-[12px]', row.fallback === 'Deny' ? 'text-denied/90' : 'text-ink-3')}>{row.fallback}</span>}
@@ -344,7 +344,7 @@ function Row({ name, hint, mono, children, onRemove }: { name: string; hint?: st
         {children}
         {onRemove && (
           <button type="button" onClick={onRemove} aria-label={`Remove the rule for ${name}`}
-            className="grid h-7 w-7 place-items-center rounded-lg text-ink-3 transition-colors hover:bg-white/6 hover:text-ink-1">
+            className="grid h-7 w-7 place-items-center rounded-lg text-ink-3 transition-colors hover:bg-fg/6 hover:text-ink-1">
             <XIcon size={13} />
           </button>
         )}

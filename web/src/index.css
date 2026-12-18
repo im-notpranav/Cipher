@@ -10,18 +10,22 @@
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, "Cascadia Mono", monospace;
 
-  --color-abyss: #06080d;
-  --color-panel: #0f131b;          /* solid fallback for reduced transparency */
-  --color-ink-1: #eef1f5;
-  --color-ink-2: #a6aebd;
-  --color-ink-3: #737b8c;
-  --color-accent: #c6f35e;          /* signal chartreuse: actions, focus, the mask itself */
-  --color-accent-ink: #0c1004;
+  /* Dark theme (default), taken from the logo: navy-black, brushed steel, cipher cyan.
+     Light overrides live in :root[data-theme="light"] below. */
+  --color-abyss: #05080d;
+  --color-panel: #0c121a;          /* solid fallback for reduced transparency */
+  --color-ink-1: #eaf0f5;          /* steel highlight */
+  --color-ink-2: #a5b1bf;
+  --color-ink-3: #6f7c8c;
+  --color-accent: #22c8e5;          /* cipher cyan: actions, focus, the mask itself */
+  --color-accent-ink: #021318;
   --color-pii: #e2a3ff;             /* PII_HIGH */
-  --color-fin: #f4c25b;             /* FINANCIAL_CONFIDENTIAL */
-  --color-review: #a8c4ff;          /* NEEDS_REVIEW */
+  --color-fin: #f2d35b;             /* FINANCIAL_CONFIDENTIAL */
+  --color-review: #ffab70;          /* NEEDS_REVIEW (orange, so it never reads as the cyan accent) */
   --color-allowed: #5ee6b0;
   --color-denied: #ff7b7b;
+  --color-fg: #ffffff;              /* tint base for hairlines and hovers */
+  --color-sink: #000000;            /* well base for inputs and code */
 
   --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -32,7 +36,39 @@
   --glass-edge: rgb(255 255 255 / 0.09);
   --glass-hi: rgb(255 255 255 / 0.16);
   --hairline: rgb(255 255 255 / 0.08);
+  --shadow: 0 24px 60px -24px rgb(0 0 0 / 0.7);
+  --blob-a: rgb(14 116 160 / 0.42);
+  --blob-b: rgb(16 52 110 / 0.45);
+  --blob-c: rgb(34 200 229 / 0.2);
   color-scheme: dark;
+}
+
+/* Light theme: cool paper, white frosted cards, deep cyan actions (passes AA with white text). */
+:root[data-theme="light"] {
+  --color-abyss: #edf2f6;
+  --color-panel: #fbfdff;
+  --color-ink-1: #0b1520;
+  --color-ink-2: #475466;
+  --color-ink-3: #7a8798;
+  --color-accent: #0a7f99;
+  --color-accent-ink: #ffffff;
+  --color-pii: #8e3bbf;
+  --color-fin: #8a6400;
+  --color-review: #b4530f;
+  --color-allowed: #0d8559;
+  --color-denied: #c63333;
+  --color-fg: #10263a;
+  --color-sink: #3d5a78;
+  --glass: rgb(255 255 255 / 0.62);
+  --glass-strong: rgb(255 255 255 / 0.82);
+  --glass-edge: rgb(255 255 255 / 0.85);
+  --glass-hi: rgb(255 255 255 / 0.95);
+  --hairline: rgb(16 38 58 / 0.1);
+  --shadow: 0 22px 50px -26px rgb(18 58 92 / 0.26);
+  --blob-a: rgb(120 205 232 / 0.5);
+  --blob-b: rgb(186 210 238 / 0.65);
+  --blob-c: rgb(34 200 229 / 0.24);
+  color-scheme: light;
 }
 
 @layer base {
@@ -64,7 +100,7 @@
     border: 1px solid var(--glass-edge);
     box-shadow:
       inset 0 1px 0 var(--glass-hi),
-      0 24px 60px -24px rgb(0 0 0 / 0.65);
+      var(--shadow);
     border-radius: 20px;
   }
   .glass-strong {
@@ -107,7 +143,7 @@
   height: 62vw;
   left: -14vw;
   top: -26vw;
-  background: radial-gradient(circle, rgb(37 70 170 / 0.55), transparent 65%);
+  background: radial-gradient(circle, var(--blob-a), transparent 65%);
   animation: drift-a 42s ease-in-out infinite alternate;
 }
 .aurora::after {
@@ -115,7 +151,7 @@
   height: 54vw;
   right: -16vw;
   top: 18vh;
-  background: radial-gradient(circle, rgb(11 122 117 / 0.42), transparent 65%);
+  background: radial-gradient(circle, var(--blob-b), transparent 65%);
   animation: drift-b 38s ease-in-out infinite alternate;
 }
 .aurora .ember {
@@ -126,7 +162,7 @@
   bottom: -12vw;
   border-radius: 9999px;
   filter: blur(80px);
-  background: radial-gradient(circle, rgb(194 86 47 / 0.26), transparent 65%);
+  background: radial-gradient(circle, var(--blob-c), transparent 65%);
 }
 .grain {
   position: fixed;
@@ -162,7 +198,89 @@
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 22%, transparent);
 }
 
+/* Theme switch: the new theme spreads out of the toggle (View Transitions API, ThemeToggle.tsx).
+   A radial mask with a feathered edge, grown through a registered property, keeps the text sharp
+   the whole way; the earlier blur() smeared the page and dropped frames. */
+@property --vt-reveal {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) {
+  z-index: 1;
+}
+::view-transition-new(root) {
+  z-index: 2;
+  --vt-feather: 64px;
+  -webkit-mask-image: radial-gradient(
+    circle at var(--vt-x, 50%) var(--vt-y, 0),
+    #000 calc(var(--vt-reveal) - var(--vt-feather)),
+    transparent var(--vt-reveal)
+  );
+  mask-image: radial-gradient(
+    circle at var(--vt-x, 50%) var(--vt-y, 0),
+    #000 calc(var(--vt-reveal) - var(--vt-feather)),
+    transparent var(--vt-reveal)
+  );
+  animation: theme-reveal 760ms cubic-bezier(0.6, 0, 0.2, 1) both;
+}
+@keyframes theme-reveal {
+  from { --vt-reveal: 0px; }
+  to { --vt-reveal: calc(var(--vt-r, 150vmax) + var(--vt-feather)); }
+}
+/* During the capture every CSS transition is off, so nothing fades in behind the reveal. */
+.theme-swapping *,
+.theme-swapping *::before,
+.theme-swapping *::after {
+  transition: none !important;
+}
+/* No View Transitions API: crossfade the colours instead of a hard cut. */
+.theme-fading,
+.theme-fading *,
+.theme-fading *::before,
+.theme-fading *::after {
+  transition:
+    background-color 320ms ease,
+    color 320ms ease,
+    border-color 320ms ease,
+    outline-color 320ms ease,
+    fill 320ms ease,
+    stroke 320ms ease,
+    box-shadow 320ms ease !important;
+}
+@keyframes theme-fade {
+  from { opacity: 0; }
+}
+
+/* Loading skeleton: a cyan glint sweeps across the bars. */
+.skeleton {
+  background:
+    linear-gradient(90deg, transparent 0%, color-mix(in oklab, var(--color-accent) 22%, transparent) 50%, transparent 100%)
+      0 0 / 40% 100% no-repeat,
+    color-mix(in oklab, var(--color-fg) 6%, transparent);
+  animation: skeleton-sweep 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes skeleton-sweep {
+  /* With a 40% wide glint, -70% and 170% put it fully outside the bar at both ends. */
+  from { background-position: -70% 0, 0 0; }
+  to { background-position: 170% 0, 0 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+  /* A short crossfade, no moving edge. */
+  ::view-transition-new(root) {
+    -webkit-mask-image: none;
+    mask-image: none;
+    animation: theme-fade 240ms ease both;
+  }
   .aurora::before,
   .aurora::after {
     animation: none;

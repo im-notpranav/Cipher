@@ -10,30 +10,40 @@ through frosted glass. **Editorial** gives authority: serif headlines, large num
 rules. **Glass** gives depth and the sense of looking *through* a protective layer. The **decrypt**
 gives the brand its moment: masked values scramble and settle whenever the role changes.
 
-The accent is **signal chartreuse**, and the same hue draws the mask bars, so "the brand colour"
-and "something was hidden here" are one idea.
+The accent is **cipher cyan**, taken from the brand logo on 2026-12-18 (it replaced signal amber),
+and the same hue draws the mask bars, so "the brand colour" and "something was hidden here" are one
+idea. The neutrals are the logo's navy-black and brushed steel.
 
 Avoid: purple or indigo "AI" gradients, neon glows, glass on glass, blur used as a substitute for
 hierarchy, numbered section kickers (`01 / DISCOVERY`), and em-dashes in UI copy.
+
+## Brand mark
+
+`web/src/components/Logo.tsx` draws the mark (steel C, cyan orbit, cyan database) and the wordmark
+(CIPHER in wide caps, the E as three cyan bars). The mark uses theme tokens, so its steel turns to
+dark ink on the light theme. The same geometry is in `web/public/favicon.svg` (on a dark tile, so it
+reads on light and dark tab bars) and in the boot loader in `web/index.html`. PNG icons
+(`favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`) are rendered from
+`favicon.svg`; render them again if the mark changes.
 
 ## Colour tokens (dark, primary theme)
 
 ```css
 @theme {
-  --color-abyss:      #06080d;   /* page base under the aurora */
-  --color-panel:      #0f131b;   /* solid fallback for reduced transparency */
+  --color-abyss:      #05080d;   /* page base under the aurora */
+  --color-panel:      #0c121a;   /* solid fallback for reduced transparency */
 
-  --color-ink-1:      #eef1f5;   /* primary */
-  --color-ink-2:      #a6aebd;   /* secondary */
-  --color-ink-3:      #737b8c;   /* muted, captions */
+  --color-ink-1:      #eaf0f5;   /* primary, steel highlight */
+  --color-ink-2:      #a5b1bf;   /* secondary */
+  --color-ink-3:      #6f7c8c;   /* muted, captions */
 
-  --color-accent:     #c6f35e;   /* signal chartreuse: actions, focus, selection, mask bars */
-  --color-accent-ink: #0c1004;   /* text on accent */
+  --color-accent:     #22c8e5;   /* cipher cyan: actions, focus, selection, mask bars */
+  --color-accent-ink: #021318;   /* text on accent */
 
   /* sensitivity */
   --color-pii:        #e2a3ff;   /* PII_HIGH */
-  --color-fin:        #f4c25b;   /* FINANCIAL_CONFIDENTIAL */
-  --color-review:     #a8c4ff;   /* NEEDS_REVIEW */
+  --color-fin:        #f2d35b;   /* FINANCIAL_CONFIDENTIAL */
+  --color-review:     #ffab70;   /* NEEDS_REVIEW: orange, so it never reads as the cyan accent */
 
   /* decisions: MASKED uses --color-accent */
   --color-allowed:    #5ee6b0;
@@ -49,13 +59,27 @@ hierarchy, numbered section kickers (`01 / DISCOVERY`), and em-dashes in UI copy
 }
 ```
 
-Aurora blooms (CSS only, not tokens): cobalt `rgb(37 70 170 / .55)` top left, teal
-`rgb(11 122 117 / .42)` right, ember `rgb(194 86 47 / .26)` small and low.
+Aurora blooms (CSS only, not tokens): ocean `rgb(14 116 160 / .42)` top left, deep navy
+`rgb(16 52 110 / .45)` right, cyan `rgb(34 200 229 / .2)` small and low.
 
 A semantic colour is always paired with a label or icon; colour alone never carries meaning. Never
 hard-code a colour in a component: use the Tailwind token (`text-pii`, `bg-accent/10`, ...).
 
-**Light theme (stretch): "paper".** Not built. If added, the semantic hues deepen to pass contrast.
+**Light theme: "cool paper".** `:root[data-theme="light"]` in `index.css`: page `#edf2f6`, white
+frosted cards, ink `#0b1520`, accent deepened to `#0a7f99` (4.6:1 with white text), and the semantic
+hues deepened to pass contrast. The saved choice is applied in `index.html` before first paint.
+
+**Theme switch.** `ThemeToggle.tsx` runs the swap inside a View Transition: the new theme spreads
+from the toggle as a circle with a 64px feathered edge (a radial mask grown through the registered
+property `--vt-reveal`, 760ms). Never blur the snapshot: it smears text and drops frames. While the
+swap is captured, `.theme-swapping` turns CSS transitions off, so `transition-colors` elements land
+on their new colours at once. Without the API, `.theme-fading` crossfades colours for 320ms. With
+reduced motion, the reveal becomes a 240ms crossfade.
+
+**Loading.** The boot loader in `index.html` paints before any script: the C draws itself, the
+database layers light in turn, a comet runs the orbit (behind the C on its far side) and pixels
+dissolve to the right. `useDismissBoot` (`web/src/lib/boot.ts`) fades it out once the session is
+known, after at least 700ms. Panel placeholders use `.skeleton`, a cyan glint over the bars.
 
 ## Surfaces
 
@@ -151,5 +175,13 @@ large grids. Icons: Phosphor only, regular weight, fill for the active item.
 
 ## Brand
 
-The wordmark is a placeholder until the logo arrives: **Cipher** in Newsreader italic followed by a
-small chartreuse mask bar. Logo animation is planned for phase 5.
+The logo arrived on 2026-12-18. See "Brand mark" above: the rail shows the mark and the CIPHER
+wordmark, and the boot loader animates the mark.
+
+## Themes (added 2026-12-18)
+
+Dark is the default; light is a cool paper theme. Both live in `web/src/index.css`: `@theme` holds the
+dark tokens and `:root[data-theme="light"]` overrides them. Use `fg/…` for tints and `sink/…` for wells,
+never `white/…` or `black/…`, so both themes work. The top-bar switch (`ThemeToggle`) spreads the new
+theme out of the button with the View Transitions API (details under "Theme switch" above); reduced
+motion gets a short crossfade.

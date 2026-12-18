@@ -78,7 +78,7 @@ export function DeniedPanel({ error }: { error: ApiError }) {
         </div>
       </div>
       {hint && (
-        <div className="mt-7 rounded-2xl bg-black/25 ring-1 ring-white/8 ring-inset">
+        <div className="mt-7 rounded-2xl bg-sink/25 ring-1 ring-fg/8 ring-inset">
           <div className="flex items-center justify-between border-b hairline px-4 py-2.5">
             <span className="text-[12px] text-ink-3">A query this role can run</span>
             <Button variant="ghost" className="px-2.5 py-1 text-[12px]" onClick={() => void navigator.clipboard?.writeText(hint)}>
@@ -101,7 +101,7 @@ export function WhyList({ result }: { result: MaskingResult | ApiError }) {
     )
   }
   return (
-    <ul className="divide-y divide-white/6">
+    <ul className="divide-y divide-fg/6">
       {result.columns.map((c, i) => (
         <li key={i} className="px-5 py-3.5">
           <div className="flex items-center justify-between gap-3">

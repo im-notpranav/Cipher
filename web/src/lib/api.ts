@@ -136,6 +136,8 @@ export interface IntegrityReport {
   cross_engine_match: boolean
 }
 
+export interface ChainReport { ok: boolean; checked: number; first_bad_seq: number | null; reason: string | null }
+
 /** A failed call. `status` 0 means the server could not be reached. */
 export class ApiFailure extends Error {
   readonly status: number
@@ -199,8 +201,11 @@ export const api = {
   previewPolicy: (policy: RolePolicy, columns: string[]) =>
     call<{ columns: ResultColumn[]; rows: Cell[][] }>('/policies/preview', { method: 'POST', body: { policy, columns } })
       .then((r) => ({ ...r, rows: r.rows.map((row) => row.map(cell)) })),
-  audit: (limit = 20) => call<AuditEvent[]>(`/audit?limit=${limit}`),
+  audit: (limit = 20, decision?: Decision, beforeSeq?: number) =>
+    call<AuditEvent[]>(`/audit?limit=${limit}${decision ? `&decision=${decision}` : ''}${beforeSeq ? `&before_seq=${beforeSeq}` : ''}`),
+  auditVerify: () => call<ChainReport>('/audit/verify'),
   integrity: () => call<IntegrityReport>('/integrity'),
+  integrityCheck: () => call<IntegrityReport>('/integrity/check', { method: 'POST' }),
 }
 
 /** The audit decision a response stands for, as the server records it. */

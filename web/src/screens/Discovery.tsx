@@ -18,7 +18,7 @@ const LABELS: Label[] = ['PII_HIGH', 'FINANCIAL_CONFIDENTIAL']
 const asFailure = (e: unknown) => (e instanceof ApiFailure ? e : new ApiFailure(0, { reason_code: 'ENGINE_ERROR', message: '' }))
 
 const STATUS_STYLE: Record<ReviewStatus, { text: string; cls: string }> = {
-  AUTO: { text: 'Auto', cls: 'text-ink-2 ring-white/12' },
+  AUTO: { text: 'Auto', cls: 'text-ink-2 ring-fg/12' },
   NEEDS_REVIEW: { text: 'Needs review', cls: 'text-review ring-review/40 ring-dashed bg-review/8' },
   CONFIRMED: { text: 'Confirmed', cls: 'text-allowed ring-allowed/30' },
   OVERRIDDEN: { text: 'Overridden', cls: 'text-fin ring-fin/30' },
@@ -188,7 +188,7 @@ export function Discovery({ connection }: { connection?: Connection }) {
                     {groups.map(([table, rows]) => (
                       <tbody key={table}>
                         <tr className="border-t hairline">
-                          <th colSpan={5} scope="colgroup" className="bg-white/[0.02] px-5 py-2 text-left font-mono text-[11.5px] font-normal tracking-[0.08em] text-ink-3 uppercase">
+                          <th colSpan={5} scope="colgroup" className="bg-fg/[0.02] px-5 py-2 text-left font-mono text-[11.5px] font-normal tracking-[0.08em] text-ink-3 uppercase">
                             {table}
                           </th>
                         </tr>
@@ -197,7 +197,7 @@ export function Discovery({ connection }: { connection?: Connection }) {
                           const active = !!record && keyOf(record) === key
                           return (
                             <tr key={key} onClick={() => setSelected(key)}
-                              className={cx('cursor-pointer border-t hairline transition-colors', active ? 'bg-accent/[0.06]' : 'hover:bg-white/[0.03]')}>
+                              className={cx('cursor-pointer border-t hairline transition-colors', active ? 'bg-accent/[0.06]' : 'hover:bg-fg/[0.03]')}>
                               <td className="px-5 py-2.5">
                                 <button type="button" aria-pressed={active} onClick={(e) => { e.stopPropagation(); setSelected(key) }}
                                   className="rounded font-mono text-[13px] text-ink-1">
@@ -246,7 +246,7 @@ export function Discovery({ connection }: { connection?: Connection }) {
 function Confidence({ value }: { value: number }) {
   return (
     <span className="flex items-center gap-2" title={`Confidence ${pct(value)}`}>
-      <span className="h-1 w-14 overflow-hidden rounded-full bg-white/8" aria-hidden>
+      <span className="h-1 w-14 overflow-hidden rounded-full bg-fg/8" aria-hidden>
         <span className={cx('block h-full rounded-full', value >= 0.8 ? 'bg-allowed' : value >= 0.5 ? 'bg-fin' : 'bg-review')}
           style={{ width: pct(value) }} />
       </span>

@@ -14,6 +14,13 @@ export interface Session {
   can: (p: Permission) => boolean
   signIn: (username: string, password: string) => Promise<void>
   signOut: () => Promise<void>
+  /**
+   * Demo persona switch: end this session and sign in as another seeded user. The server still
+   * assigns the role from the account. Throws `NEEDS_PASSWORD` when no demo password is known yet.
+   */
+  switchTo: (username: string, password?: string) => Promise<void>
+  /** True once a demo password is known, so persona switches need no typing. */
+  hasDemoPassword: boolean
   /** Call when any request returns 401: the session expired on the server. */
   expire: () => void
 }

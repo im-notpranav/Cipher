@@ -112,7 +112,7 @@ export function Compare({ connection }: { connection?: Connection }) {
                     <tr className="text-[12px] text-ink-3">
                       <th scope="col" className="px-5 py-3 font-normal">Column</th>
                       {DATA_ROLES.map((r) => (
-                        <th key={r} scope="col" className={cx('px-4 py-3 font-normal', r === role && 'bg-white/[0.04]')}>
+                        <th key={r} scope="col" className={cx('px-4 py-3 font-normal', r === role && 'bg-fg/[0.04]')}>
                           <button onClick={() => setRole(r)} aria-pressed={r === role}
                             className={cx('rounded-md transition-colors', r === role ? 'text-ink-1' : 'hover:text-ink-1')}>
                             {ROLE_NAME[r]}
@@ -132,7 +132,7 @@ export function Compare({ connection }: { connection?: Connection }) {
                           const out = results[r]
                           const c = out && !isError(out) ? out.columns[i] : undefined
                           return (
-                            <td key={r} className={cx('px-4 py-3', r === role && 'bg-white/[0.04]')}>
+                            <td key={r} className={cx('px-4 py-3', r === role && 'bg-fg/[0.04]')}>
                               {c ? <ActionTag action={c.action} detail={detail(c)} />
                                 : <span className="font-mono text-[11.5px] text-denied/90">{out && isError(out) ? out.reason_code : '—'}</span>}
                             </td>

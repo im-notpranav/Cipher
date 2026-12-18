@@ -87,7 +87,7 @@ export function Console({ connection }: { connection?: Connection }) {
             <div className="flex flex-wrap gap-2 border-t hairline px-5 py-3">
               {PRESETS.map((p) => (
                 <button key={p.label} onClick={() => setSql(p.sql)}
-                  className="rounded-lg px-2.5 py-1 text-[12px] text-ink-2 ring-1 ring-white/10 transition-colors ring-inset hover:bg-white/6 hover:text-ink-1">
+                  className="rounded-lg px-2.5 py-1 text-[12px] text-ink-2 ring-1 ring-fg/10 transition-colors ring-inset hover:bg-fg/6 hover:text-ink-1">
                   {p.label}
                 </button>
               ))}
@@ -116,10 +116,10 @@ export function Console({ connection }: { connection?: Connection }) {
             {history.length === 0 ? (
               <p className="px-5 py-5 text-[13px] text-ink-3">Your queries will appear here. Every one is also written to the audit log.</p>
             ) : (
-              <ol className="divide-y divide-white/6">
+              <ol className="divide-y divide-fg/6">
                 {history.map((h, i) => (
                   <li key={i}>
-                    <button onClick={() => setSql(h.sql)} className="block w-full px-5 py-4 text-left transition-colors hover:bg-white/[0.03]">
+                    <button onClick={() => setSql(h.sql)} className="block w-full px-5 py-4 text-left transition-colors hover:bg-fg/[0.03]">
                       <span className="flex items-center justify-between gap-3">
                         <DecisionBadge decision={decisionOf(h.outcome)} />
                         <span className="font-mono text-[11.5px] text-ink-3">{h.at}{h.outcome.audit_seq ? ` · #${h.outcome.audit_seq}` : ''}</span>
