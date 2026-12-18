@@ -192,8 +192,8 @@ runs the lint, format, test and web build steps on every push to `main`.
 
 The Python suite has 251 tests: contract tests, the gateway specification, an attack catalogue
 ([tests/attacks/CATALOGUE.md](tests/attacks/CATALOGUE.md)), API, discovery, migrations and
-packaging. Without Docker and the official pack, 27 tests that need them are skipped and the rest
-pass.
+packaging. On a fresh clone without the official pack, 221 pass and the 30 tests that need the
+pack are skipped. Load the pack with `data/load_saffron.py` to run them.
 
 Further checks:
 
