@@ -332,8 +332,9 @@ ZENITH 2K26. It contains no application code from past projects, other hackathon
   secrets.
 - Demo mode (`CIPHER_DEMO=1`) gives every demo user one shared password. Use it only on a local
   machine.
-- Some web screens, such as `web/src/screens/Policies.tsx`, are large and would be split into
-  smaller components after the hackathon.
+- The Policies, Discovery and Operations screens are split into sub-components under
+  `web/src/screens/policies/`, `discovery/` and `operations/`. The main `Policies.tsx` and
+  `Desk.tsx` components are still over 500 lines and could be split further.
 
 ## 9. Further documents
 

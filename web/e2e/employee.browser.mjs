@@ -55,10 +55,18 @@ try {
   await button(support, 'Open case').waitFor()
   await support.setViewportSize({ width: 1440, height: 950 })
   assert.ok(await button(support, 'Open case').isDisabled())
-  await support.getByLabel('Case type').selectOption('Dispute')
-  await button(support, 'Open case').click()
-  await support.getByText('Request temporary access', { exact: true }).click()
-  await support.getByRole('checkbox', { name: 'Mobile' }).check()
+  await support.getByRole('group', { name: 'Case type' }).getByRole('button', { name: 'Dispute' }).click()
+  await button(support, 'Open dispute case').click()
+  // A newly opened case shows the request form already expanded.
+  const access = support.locator('details', {
+    has: support.getByText('Request temporary access', { exact: true }),
+  })
+  if ((await access.getAttribute('open')) === null)
+    await support.getByText('Request temporary access', { exact: true }).click()
+  await support
+    .getByRole('group', { name: 'Fields to request' })
+    .getByRole('button', { name: 'Mobile' })
+    .click()
   await support.getByLabel('Business reason').selectOption('Verify callback')
   await button(support, 'Send request').click()
   await support.getByText('Pending', { exact: true }).waitFor()
