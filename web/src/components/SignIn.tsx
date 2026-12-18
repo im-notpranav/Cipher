@@ -1,4 +1,6 @@
 import { lazy, Suspense, useState, type FormEvent } from 'react'
+import { motion, useReducedMotion, useSpring } from 'motion/react'
+import { LogoMark } from './Logo'
 import { ArrowRightIcon, PlugsIcon, PresentationChartIcon } from '@phosphor-icons/react'
 import { ApiFailure, reasonText } from '../lib/api'
 import { cx } from '../lib/cx'
@@ -11,6 +13,10 @@ const Demo =
   import.meta.env.DEV && import.meta.env.VITE_QUERY_DEMO === '1' ? lazy(() => import('./SignInDemo')) : null
 
 export function SignIn() {
+  const reduced = useReducedMotion()
+  const x = useSpring(0, { stiffness: 115, damping: 21 })
+  const y = useSpring(0, { stiffness: 115, damping: 21 })
+  const [field, setField] = useState(0)
   const { status, signIn } = useSession()
   const [username, setUsername] = useState(() => {
     const employee = Demo && new URLSearchParams(window.location.search).get('employee')
@@ -77,9 +83,54 @@ export function SignIn() {
   }
 
   return (
-    <div className="mx-auto mt-[6vh] w-full max-w-[880px] px-4 pb-16">
+    <div
+      className="relative mx-auto w-full max-w-[960px] px-5 pt-[6vh] pb-16 md:pt-[12vh]"
+      onPointerMove={(e) => {
+        if (reduced || Demo || e.pointerType !== 'mouse') return
+        const rect = e.currentTarget.getBoundingClientRect()
+        x.set(((e.clientX - rect.left) / rect.width - 0.5) * 32)
+        y.set(((e.clientY - rect.top) / rect.height - 0.5) * 32)
+      }}
+      onPointerLeave={() => {
+        x.set(0)
+        y.set(0)
+      }}
+    >
+      {!Demo && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute top-[6vh] right-5 grid size-14 place-items-center md:top-1/2 md:w-[42%] md:h-auto md:aspect-square md:-translate-y-1/2"
+        >
+          <motion.div
+            className="absolute inset-0 rounded-full bg-radial from-accent/20 to-transparent to-70% [@media(prefers-reduced-transparency:reduce)]:hidden"
+            style={reduced ? undefined : { x, y }}
+          />
+          <motion.div
+            data-login-orbit=""
+            className="absolute inset-[4%] rounded-full border border-dashed border-accent/25"
+            initial={false}
+            animate={{ rotate: reduced ? 0 : busy ? 360 : field * 72 }}
+            transition={{ duration: reduced ? 0 : 0.65, ease: [0.2, 0.8, 0.2, 1] }}
+          >
+            {[0, 120, 240].map((angle) => (
+              <div key={angle} className="absolute inset-0" style={{ transform: `rotate(${angle + 25}deg)` }}>
+                <span className="absolute top-0 left-1/2 size-1 -translate-1/2 rounded-full bg-accent md:size-2 md:ring-4 md:ring-accent/10" />
+              </div>
+            ))}
+          </motion.div>
+          <div className="absolute inset-[15%] rounded-full border border-accent/20" />
+          <motion.div
+            className="relative w-[60%] md:w-[52%]"
+            style={reduced ? undefined : { x, y }}
+            initial={false}
+            animate={{ scale: reduced || !field ? 1 : 1.06 }}
+          >
+            <LogoMark className="h-auto w-full" />
+          </motion.div>
+        </div>
+      )}
       <div className="flex items-center justify-between gap-3">
-        <p className="kicker">Sign in</p>
+        <p className="kicker text-ink-2">Employee access</p>
         {Demo && (
           <Button
             variant="ghost"
@@ -93,15 +144,28 @@ export function SignIn() {
           </Button>
         )}
       </div>
-      <h1 className="mt-3 font-display text-[44px] leading-[1.05] text-ink-1 md:text-[56px]">
+      <h1 className="mt-12 font-display text-[44px] leading-[1.05] text-ink-1 md:mt-3 md:text-[56px]">
         Sign in to <em>Cipher</em>
       </h1>
-      <p className="mt-3 max-w-[60ch] text-[14px] leading-relaxed text-ink-2">
+      <p className="mt-3 max-w-md text-[14px] leading-relaxed text-ink-2 md:w-1/2">
         Use your employee credentials and the current code from your authenticator. Demo accounts can leave
         the code blank.
       </p>
 
-      <form onSubmit={submit} className={Demo ? 'mt-8 grid gap-6 md:grid-cols-[1.3fr_1fr]' : 'mt-8 max-w-md'}>
+      <form
+        onSubmit={submit}
+        onFocus={(e) => {
+          if (Demo) return
+          const index = ['username', 'current-password', 'one-time-code'].indexOf(
+            e.target.getAttribute('autocomplete') ?? '',
+          )
+          setField(index + 1)
+        }}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setField(0)
+        }}
+        className={Demo ? 'mt-8 grid gap-6 md:grid-cols-[1.3fr_1fr]' : 'mt-8 max-w-md md:w-1/2'}
+      >
         {Demo && (
           <Glass className="overflow-hidden">
             <fieldset>
@@ -170,7 +234,7 @@ export function SignIn() {
               className="mt-1.5 w-full rounded-xl bg-sink/30 px-3 py-2 font-mono text-[13px] text-ink-1 ring-1 ring-fg/10 outline-none ring-inset focus:ring-accent/60"
             />
           </label>
-          <label className="text-sm text-ink-2">
+          <label className="text-[12.5px] text-ink-2">
             Authenticator code
             <input
               type="text"
@@ -180,7 +244,7 @@ export function SignIn() {
               maxLength={6}
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              className="mt-2 w-full rounded-xl border hairline px-3 py-2"
+              className="mt-1.5 w-full rounded-xl bg-sink/30 px-3 py-2 font-mono text-[13px] text-ink-1 ring-1 ring-fg/10 outline-none ring-inset focus:ring-accent/60"
             />
           </label>
           {error && (
@@ -197,7 +261,7 @@ export function SignIn() {
               </>
             )}
           </Button>
-          <p className="text-[12px] leading-relaxed text-ink-3">
+          <p className="text-[12px] leading-relaxed text-ink-2">
             Five failed attempts lock a username for 10 minutes.
           </p>
         </Glass>

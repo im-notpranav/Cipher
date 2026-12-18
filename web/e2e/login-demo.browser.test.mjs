@@ -8,7 +8,7 @@ import { examples } from '../src/components/signInQueries.ts'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 
-async function openLogin(t, enabled) {
+async function openLogin(t, enabled, reducedMotion = 'reduce') {
   process.env.NODE_ENV = 'development'
   process.env.VITE_QUERY_DEMO = enabled ? '1' : '0'
   const server = await createServer({
@@ -20,7 +20,7 @@ async function openLogin(t, enabled) {
   await server.listen()
   const browser = await chromium.launch({ channel: process.env.CIPHER_TEST_BROWSER || 'chrome' })
   t.after(() => browser.close())
-  const context = await browser.newContext({ reducedMotion: 'reduce' })
+  const context = await browser.newContext({ reducedMotion })
   context.setDefaultTimeout(15000)
   // No login credentials or database required. Fail if previewing initiates any other API call.
   const unexpected = []
@@ -81,6 +81,40 @@ test('presentation mode opens the right login and copies the selected example', 
   assert.equal(await page.locator('pre').innerText(), examples.kyc_officer[0].sql)
   await button(page, 'Sign in').click()
   assert.equal(await page.getByLabel('Username', { exact: true }).inputValue(), 'leela')
+})
+
+test('employee login responds to the pointer and keyboard focus', async (t) => {
+  const page = await openLogin(t, false, 'no-preference')
+  await page.locator('#boot').waitFor({ state: 'detached' })
+  await page.mouse.move(1000, 350, { steps: 12 })
+  await page.waitForFunction(() => {
+    const logo = document.querySelector('[data-login-orbit] ~ div svg')
+    return logo && new DOMMatrix(getComputedStyle(logo.parentElement).transform).m41 > 5
+  })
+  await page.getByLabel('Username', { exact: true }).focus()
+  for (const angle of [72, 144, 216]) {
+    if (angle !== 72) await page.keyboard.press('Tab')
+    await page.waitForFunction((degrees) => {
+      const orbit = document.querySelector('[data-login-orbit]')
+      return orbit.style.transform === `rotate(${degrees}deg)`
+    }, angle)
+  }
+  if (process.env.LOGIN_SHOTS)
+    await page.screenshot({ path: process.env.LOGIN_SHOTS + '/desktop.png', fullPage: true })
+})
+
+test('reduced motion keeps the phone logo still', async (t) => {
+  const page = await openLogin(t, false)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.mouse.move(320, 300)
+  await page.getByLabel('Username', { exact: true }).focus()
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  assert.equal(
+    await page.locator('[data-login-orbit]').evaluate((el) => getComputedStyle(el).transform),
+    'none',
+  )
+  if (process.env.LOGIN_SHOTS)
+    await page.screenshot({ path: process.env.LOGIN_SHOTS + '/phone.png', fullPage: true })
 })
 
 test('disabled presentation mode ignores a direct demo link', async (t) => {
