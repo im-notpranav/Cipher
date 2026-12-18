@@ -1,5 +1,21 @@
 # Cipher handoff to Claude Code · 2026-12-18
 
+## Temporary presentation guide on Login (Codex)
+
+In the local Vite development server, sign out and choose **Demo queries** or use
+`http://127.0.0.1:5180/?demo=queries`. Pick a persona and copy one of its two queries.
+**Open Console** or **Open Compare** opens a second tab with the username prefilled.
+Sign in normally, replace the editor contents and run. Sign out in that tab before
+switching employees. The guide contains only static SQL and presentation notes.
+The existing server session still controls permissions. Meera uses synthetic Compare.
+
+Set `VITE_QUERY_DEMO=0` before starting Vite to hide it early. Production builds omit
+the guide. Run `node --test web/e2e/login-demo.test.mjs` with Node 24+ to check all ten
+examples against `docs/role-queries.md`. With Chrome and the web dependencies installed,
+run `npm --prefix web/e2e ci` then `npm --prefix web/e2e test` for the Login browser
+checks and production exclusion check. The integration is confined to Login.
+For permanent removal, revert the presentation UI commit. The Markdown guide is separate.
+
 ## Phase 4 web wiring, first pass (Claude Code, 2026-12-18), for Codex
 
 `web/` now talks to the real API. `src/lib/mock.ts` is gone. Overview, Console and Compare are

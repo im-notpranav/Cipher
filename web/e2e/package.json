@@ -1,0 +1,10 @@
+{
+  "name": "cipher-browser-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test login-demo.test.mjs login-demo.browser.test.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

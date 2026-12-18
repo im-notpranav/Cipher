@@ -1,22 +1,37 @@
-import { useState, type FormEvent } from 'react'
-import { ArrowRightIcon, PlugsIcon } from '@phosphor-icons/react'
+import { lazy, Suspense, useState, type FormEvent } from 'react'
+import { ArrowRightIcon, PlugsIcon, PresentationChartIcon } from '@phosphor-icons/react'
 import { ApiFailure, reasonText } from '../lib/api'
 import { cx } from '../lib/cx'
 import { initials, PERSONAS, ROLE_NAME } from '../lib/roles'
 import { useSession } from '../lib/session'
-import { Button, EmptyState, Glass } from './ui'
+import { Button, EmptyState, Glass, Loading } from './ui'
 
-/**
- * Minimal sign-in so the wired screens can be used. Codex's phase 4 Login screen replaces this
- * (AGENTS.md ownership); keep the same contract: the persona only fills the username field, and the
- * role always comes back from the server.
- */
+// Temporary presentation guide. Production builds omit the guide and its SQL.
+const Demo = import.meta.env.DEV && import.meta.env.VITE_QUERY_DEMO !== '0'
+  ? lazy(() => import('./SignInDemo')) : null
+
 export function SignIn() {
   const { status, signIn } = useSession()
-  const [username, setUsername] = useState('arjun')
+  const [username, setUsername] = useState(() => {
+    const employee = Demo && new URLSearchParams(window.location.search).get('employee')
+    return PERSONAS.find(p => p.username === employee)?.username ?? 'arjun'
+  })
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [showDemo, setShowDemo] = useState(() => new URLSearchParams(window.location.search).get('demo') === 'queries')
+
+  if (Demo && showDemo) {
+    return (
+      <Suspense fallback={<Loading rows={4} />}>
+        <Demo initialUser={username} onClose={selected => {
+          setUsername(selected)
+          setError(null)
+          setShowDemo(false)
+        }} />
+      </Suspense>
+    )
+  }
 
   if (status === 'offline') {
     return (
@@ -47,7 +62,14 @@ export function SignIn() {
 
   return (
     <div className="mx-auto mt-[6vh] w-full max-w-[880px] px-4 pb-16">
-      <p className="kicker">Sign in</p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="kicker">Sign in</p>
+        {Demo && (
+          <Button variant="ghost" disabled={busy} onClick={() => { setPassword(''); setShowDemo(true) }}>
+            <PresentationChartIcon size={17} className="text-accent" /> Demo queries
+          </Button>
+        )}
+      </div>
       <h1 className="mt-3 font-display text-[44px] leading-[1.05] text-ink-1 md:text-[56px]">
         Who is asking <em>matters</em>.
       </h1>
