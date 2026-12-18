@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { PlayIcon, UserSwitchIcon } from '@phosphor-icons/react'
 import { AuditReceipt, DeniedPanel, ResultTable, WhyList } from '../components/Results'
+import { UnderTheHood } from '../components/UnderTheHood'
 import {
   Button,
   DecisionBadge,
@@ -153,6 +154,12 @@ export function Console({ connection }: { connection?: Connection }) {
               <ResultTable result={last.outcome} wide />
             )}
           </Glass>
+
+          {last && !busy && (
+            <Glass className="overflow-hidden">
+              <UnderTheHood key={last.at + last.sql} sql={last.sql} outcome={last.outcome} />
+            </Glass>
+          )}
         </div>
 
         <div className="flex min-w-0 flex-col gap-6 xl:col-span-4">

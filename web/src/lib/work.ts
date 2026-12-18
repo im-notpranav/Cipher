@@ -99,6 +99,18 @@ export const fields: Record<string, string> = {
 export const label = (key: string) =>
   fields[key] ?? key.replaceAll('_', ' ').replace(/^./, (s) => s.toUpperCase())
 export const when = (t: number) => new Date(t * 1000).toLocaleString()
+/** What the employee should do on each case type, shown when choosing it and on the case card. */
+export const guidance: Record<string, string> = {
+  'Failed payment': 'Verify the caller, check the transaction reference and escalate missing settlements.',
+  'Card issue': 'Check the masked card and confirm the replacement channel.',
+  Dispute: 'Match the transaction date and reference before escalating.',
+  Complaint: 'Check previous tickets and record the follow-up.',
+  'Identity check': 'Verify the caller using permitted contact details.',
+  'KYC review': 'Compare identity documents, check review dates and flag inconsistent values.',
+}
+export const SUPPORT_CASES = ['Failed payment', 'Card issue', 'Dispute', 'Complaint', 'Identity check']
+/** The case just opened from the workspace, so the Cases screen can greet and highlight it. */
+export const NEW_CASE_KEY = 'cipher.newCase'
 export function download(name: string, data: unknown) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
   const a = document.createElement('a')

@@ -8,6 +8,23 @@ from .parse import deny
 from .resolve import Plan
 
 
+def caller_literals(tree: exp.Expression) -> list[exp.Literal]:
+    """The literals the caller typed, collected before rewrite adds its own masking literals."""
+    return [
+        lit
+        for lit in tree.find_all(exp.Literal)
+        if not isinstance(lit.parent, (exp.Limit, exp.Offset))
+    ]
+
+
+def shown(tree: exp.Expression, literals: list[exp.Literal], dialect: str) -> str:
+    """The rewritten SQL for display: the caller's literals become ?, so a value typed into a
+    WHERE clause is never echoed back. Call only after the executed SQL has been rendered."""
+    for lit in literals:
+        lit.replace(exp.var("?"))
+    return tree.sql(dialect=dialect, comments=False, pretty=True)
+
+
 def rewrite(tree: exp.Expression, plan: Plan, dialect: str) -> str:
     for source in plan.sources.values():
         table = source.table

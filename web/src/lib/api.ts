@@ -56,6 +56,7 @@ export interface MaskingResult {
   elapsed_ms: number
   audit_seq: number
   audit_hash: string
+  rewritten_sql?: string
 }
 
 export interface ApiError {

@@ -9,6 +9,9 @@ import {
   label,
   titles,
   message,
+  guidance,
+  NEW_CASE_KEY,
+  SUPPORT_CASES,
   type Workspace,
   type SearchResult,
 } from '../lib/work'
@@ -175,7 +178,8 @@ export function Desk({
   async function start() {
     setBusy(true)
     try {
-      await post('case', { customer, category })
+      const { id } = await post<{ id: string }>('case', { customer, category })
+      sessionStorage.setItem(NEW_CASE_KEY, id)
       refresh()
       location.hash = '/cases'
     } catch (e) {
@@ -475,27 +479,39 @@ export function Desk({
               customer &&
               (role === 'support' || kyc) &&
               (single || r.task === 'identity') && (
-                <div className="stack">
-                  <h3>{kyc ? 'Record a verification' : 'Need to investigate or request access?'}</h3>
-                  <div className="line">
-                    {!kyc && (
-                      <select
-                        aria-label="Case type"
-                        value={category}
-                        onChange={(e) => choose(e.target.value)}
-                      >
-                        <option value="">Select case type</option>
-                        {['Failed payment', 'Card issue', 'Dispute', 'Complaint', 'Identity check'].map(
-                          (v) => (
-                            <option key={v}>{v}</option>
-                          ),
-                        )}
-                      </select>
+                <div className="stack case-start">
+                  <div>
+                    <h3>{kyc ? 'Record a verification' : 'Need to investigate or request access?'}</h3>
+                    <small>
+                      Case for {customer}.{' '}
+                      {kyc
+                        ? 'A case keeps your verification notes together in the audit log.'
+                        : 'A case lets you record notes and ask an administrator for 15 minutes of access to contact details.'}
+                    </small>
+                  </div>
+                  {!kyc && (
+                    <div className="line" role="group" aria-label="Case type">
+                      {SUPPORT_CASES.map((v) => (
+                        <button type="button" key={v} aria-pressed={category === v} onClick={() => choose(v)}>
+                          {v}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <p className="case-next" aria-live="polite">
+                    {category ? (
+                      <>
+                        <b>Next steps</b> · {guidance[category]}
+                      </>
+                    ) : (
+                      'Choose the case type that matches the request to continue.'
                     )}
-                    <small>Case for {customer}</small>
-                    <button disabled={busy || !category} onClick={start}>
-                      Open case
+                  </p>
+                  <div className="line">
+                    <button className="primary" disabled={busy || !category} onClick={start}>
+                      {busy ? 'Opening…' : category ? `Open ${category.toLowerCase()} case` : 'Open case'}
                     </button>
+                    <small>Recorded in the audit log.</small>
                   </div>
                 </div>
               )}

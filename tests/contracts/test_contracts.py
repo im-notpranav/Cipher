@@ -155,11 +155,12 @@ class TestPolicyResolution:
             rows=(),
             row_count=0,
         )
-        assert result.audit_seq is result.audit_hash is None
+        assert result.audit_seq is result.audit_hash is result.rewritten_sql is None
         enriched = result.model_copy(
             update={
                 "audit_seq": 9,
                 "audit_hash": "abc",
+                "rewritten_sql": 'SELECT "x" FROM (SELECT "x" FROM "t") AS "t"',
                 "columns": (col.model_copy(update={"show_first": 2, "show_last": 1}),),
             }
         )

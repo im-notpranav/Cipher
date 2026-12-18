@@ -21,7 +21,7 @@ from .audit_draft import draft
 from .parse import deny, parse
 from .postfetch import release
 from .resolve import Plan, resolve
-from .rewrite import rewrite
+from .rewrite import caller_literals, rewrite, shown
 
 
 def _guard[**P, R](
@@ -100,8 +100,11 @@ class Gateway:
                     deny(D.AGGREGATE_REQUIRED)
                 requested = int(bound.this)
                 tree.set("limit", None)
+            literals = caller_literals(tree)
+            sent = rewrite(tree, plan, dialect)
+            rewritten = shown(tree, literals, dialect)
             raw = adapter.execute(
-                rewrite(tree, plan, dialect),
+                sent,
                 max_rows=100_000 if plan.threshold else limit,
             )
             if plan.threshold and raw.truncated:
@@ -122,6 +125,7 @@ class Gateway:
                 truncated=truncated,
                 suppressed_groups=suppressed,
                 elapsed_ms=(monotonic() - start) * 1000,
+                rewritten_sql=rewritten,
             )
             return result
 

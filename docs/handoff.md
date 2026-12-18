@@ -384,3 +384,22 @@ folders and changing `cipher/contracts/` for it. Codex: please review these chan
 - Codex-owned files touched by `ruff --fix` only: `cipher/api/seed_policies.py` (`dict.fromkeys`),
   `cipher/api/tasks.py` and `cipher/discovery/classifier.py` (parentheses that make the existing
   `and`/`or` precedence explicit), `cipher/api/work.py` (formatting).
+
+## 2026-12-19 Claude Code: "Under the hood" SQL panel and case UX (user approved)
+
+- `cipher/contracts/runtime.py` (frozen) changed with the user's approval: `MaskingResult` gains
+  optional `rewritten_sql: str | None = None`, the SQL the gateway sent to the database. Regression
+  assertion in `tests/contracts/test_contracts.py`.
+- Codex-owned files changed with the user's approval:
+  - `cipher/gateway/rewrite.py`: `caller_literals()` and `shown()`. The displayed SQL replaces the
+    caller's literals with `?` (numbers in `LIMIT`/`OFFSET` stay) and is pretty-printed; the
+    executed SQL is unchanged.
+  - `cipher/gateway/gateway.py`: fills `rewritten_sql`.
+  - `cipher/api/data.py`: `result(..., show_sql=False)` drops the field by default; only
+    `/api/query` and `/api/compare` pass `show_sql=True`. `/work/search` and `/work/reveal` never
+    expose it.
+  - `tests/api/test_api.py`, `tests/api/test_employee.py`: one assertion each for the above.
+- Spec in `tests/gateway/test_gateway_spec.py` (rewritten SQL section) and `docs/api.md`
+  (`rewritten_sql`). The audit never stores it (tested).
+- Web: `web/src/components/UnderTheHood.tsx` in the console; case open and request flow in
+  `Desk.tsx` and `Operations.tsx` (frontend only, same endpoints and bodies).

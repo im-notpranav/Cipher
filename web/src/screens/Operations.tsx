@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSession, useLoad } from '../lib/session'
 import { call, type MaskingResult } from '../lib/api'
 import {
@@ -15,6 +15,8 @@ import {
   classification,
   decision,
   techniques,
+  guidance,
+  NEW_CASE_KEY,
 } from '../lib/work'
 import { DATA_ROLES, ROLE_NAME } from '../lib/roles'
 type Props = { work: Workspace; refresh: () => void }
@@ -70,13 +72,7 @@ function RequestCard({ g, now, refresh }: { g: Grant; now: number; refresh: () =
     <article className="sheet">
       <div className="line">
         <h3>{g.reason}</h3>
-        <b>
-          {active
-            ? Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + ' remaining'
-            : g.status === 'active'
-              ? 'Expired'
-              : label(g.status)}
-        </b>
+        <b>{active ? clock(seconds) + ' remaining' : g.status === 'active' ? 'Expired' : label(g.status)}</b>
       </div>
       <p>
         {g.requester} · {g.fields.split(',').map(label).join(', ')} · Case {g.case_id}
@@ -84,6 +80,15 @@ function RequestCard({ g, now, refresh }: { g: Grant; now: number; refresh: () =
       <small>
         {when(g.at)} {g.approver && ' · Reviewed by ' + g.approver}
       </small>
+      <RequestSteps g={g} active={active} />
+      {g.status === 'pending' && me?.username === g.requester && (
+        <small>Waiting for an independent security admin. This page updates when they decide.</small>
+      )}
+      {active && me?.username === g.requester && !secret && (
+        <small>
+          Confirm it is you to see the values. They hide after 30 seconds, or as soon as you leave this tab.
+        </small>
+      )}
       {me?.role === 'security_admin' && (
         <div className="line">
           {(g.status === 'pending' ? ['approve', 'reject'] : active ? ['revoke'] : []).map((a) => (
@@ -137,38 +142,119 @@ function RequestCard({ g, now, refresh }: { g: Grant; now: number; refresh: () =
     </article>
   )
 }
-const guidance: Record<string, string> = {
-  'Failed payment': 'Verify the caller, check the transaction reference and escalate missing settlements.',
-  'Card issue': 'Check the masked card and confirm the replacement channel.',
-  Dispute: 'Match the transaction date and reference before escalating.',
-  Complaint: 'Check previous tickets and record the follow-up.',
-  'Identity check': 'Verify the caller using permitted contact details.',
-  'KYC review': 'Compare identity documents, check review dates and flag inconsistent values.',
+const clock = (seconds: number) => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+const NOTES = [
+  'Evidence checked',
+  'Caller verified',
+  'Discrepancy found',
+  'Follow-up needed',
+  'Escalated',
+  'Resolved',
+]
+const REASONS = ['Verify callback', 'Confirm delivery', 'Resolve dispute']
+/** Where a request is in its life: asked, reviewed by an administrator, then the access window. */
+function RequestSteps({ g, active }: { g: Grant; active: boolean }) {
+  const reviewed = g.status !== 'pending'
+  const rejected = g.status === 'rejected'
+  const steps: [string, 'done' | 'current' | 'stopped' | 'todo'][] = [
+    ['Requested', 'done'],
+    [
+      rejected ? 'Rejected' : reviewed ? 'Approved' : 'Awaiting approval',
+      rejected ? 'stopped' : reviewed ? 'done' : 'current',
+    ],
+    [
+      active ? 'Access open' : reviewed && !rejected ? 'Access ended' : 'Access window',
+      active ? 'current' : reviewed && !rejected ? 'done' : 'todo',
+    ],
+  ]
+  return (
+    <ol className="steps" aria-label="Request progress">
+      {steps.map(([name, state]) => (
+        <li key={name} data-state={state}>
+          {name}
+          <span className="sr-only"> ({state})</span>
+        </li>
+      ))}
+    </ol>
+  )
 }
-function CaseCard({ item, refresh, support }: { item: Ticket; refresh: () => void; support: boolean }) {
+function CaseCard({
+  item,
+  refresh,
+  support,
+  grants,
+  now,
+  fresh,
+}: {
+  item: Ticket
+  refresh: () => void
+  support: boolean
+  grants: Grant[]
+  now: number
+  fresh: boolean
+}) {
   const [error, fail] = useState(''),
-    [busy, setBusy] = useState(false)
-  async function save(path: string, data: Record<string, unknown>) {
+    [busy, setBusy] = useState(false),
+    [note, setNote] = useState(NOTES[0]),
+    [picked, setPicked] = useState<string[]>([]),
+    [reason, setReason] = useState(''),
+    [sent, setSent] = useState('')
+  const card = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (fresh) card.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [fresh])
+  const latest = grants[0]
+  const live = latest?.status === 'active' && latest.expires > now
+  const open = latest?.status === 'pending' || live
+  async function save(path: string, data: Record<string, unknown>, done?: string) {
     setBusy(true)
     fail('')
+    setSent('')
     try {
       await post(path, { id: item.id, ...data })
+      if (done) setSent(done)
       refresh()
+      return true
     } catch (e) {
       fail(message(e))
+      return false
     } finally {
       setBusy(false)
     }
   }
   return (
-    <article className="sheet">
-      <h3>
-        {item.category} · {item.state}
-      </h3>
+    <article className={fresh ? 'sheet fresh' : 'sheet'} ref={card}>
+      {fresh && (
+        <p className="case-next" role="status">
+          <b>Case opened</b> · Record what you checked as you go
+          {support ? ', or request temporary access below.' : '.'}
+        </p>
+      )}
+      <div className="line">
+        <h3 className="flex-1">{item.category}</h3>
+        <span className="mask-tag">{item.state}</span>
+      </div>
       <small>
         Case {item.id} · {when(item.at)}
       </small>
       <p>{guidance[item.category]}</p>
+      {latest && (
+        <div className="stack case-request">
+          <small>
+            Access request · {latest.fields.split(',').map(label).join(', ')} · {latest.reason}
+          </small>
+          <RequestSteps g={latest} active={live} />
+          <small aria-live="polite">
+            {latest.status === 'pending'
+              ? 'Waiting for a security admin to review. You can keep working on the case.'
+              : live
+                ? `Approved · ${clock(latest.expires - now)} left. Reveal it under Requests.`
+                : latest.status === 'rejected'
+                  ? 'The last request was rejected. You can send a new one with a different reason.'
+                  : 'The access window has ended.'}
+          </small>
+        </div>
+      )}
       <details>
         <summary>Case history ({item.history.length})</summary>
         {item.history.map((h, i) => (
@@ -180,59 +266,90 @@ function CaseCard({ item, refresh, support }: { item: Ticket; refresh: () => voi
       {item.state !== 'Resolved' && (
         <>
           <form
-            className="line"
+            className="stack"
             onSubmit={(e) => {
               e.preventDefault()
-              void save('note', { note: new FormData(e.currentTarget).get('note') })
+              void save('note', { note }, note === 'Resolved' ? '' : `Note recorded · ${note}`)
             }}
           >
-            <select name="note" aria-label="Internal case note">
-              {[
-                'Evidence checked',
-                'Caller verified',
-                'Discrepancy found',
-                'Follow-up needed',
-                'Escalated',
-                'Resolved',
-              ].map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-            <button disabled={busy}>Record note</button>
+            <div className="line">
+              <select
+                name="note"
+                aria-label="Internal case note"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              >
+                {NOTES.map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+              <button disabled={busy} className={note === 'Resolved' ? 'primary' : undefined}>
+                {note === 'Resolved' ? 'Resolve case' : 'Record note'}
+              </button>
+            </div>
+            {note === 'Resolved' && (
+              <small>Resolving closes the case and ends any temporary access at once.</small>
+            )}
           </form>
-          {support && (
-            <details>
+          {support && !open && (
+            <details open={fresh || undefined}>
               <summary>Request temporary access</summary>
               <form
                 className="stack"
                 onSubmit={(e) => {
                   e.preventDefault()
-                  const f = new FormData(e.currentTarget)
-                  void save('request', { fields: f.getAll('fields'), reason: f.get('reason') })
+                  void save(
+                    'request',
+                    { fields: picked, reason },
+                    'Request sent. A security admin will review it.',
+                  ).then((ok) => {
+                    if (!ok) return
+                    setPicked([])
+                    setReason('')
+                  })
                 }}
               >
                 <p>Choose only the fields needed for this case. An independent administrator must approve.</p>
-                <div className="line">
+                <div className="line" role="group" aria-label="Fields to request">
                   {['emailid', 'mob_no'].map((f) => (
-                    <label key={f}>
-                      <input type="checkbox" name="fields" value={f} /> {label(f)}
-                    </label>
+                    <button
+                      type="button"
+                      key={f}
+                      aria-pressed={picked.includes(f)}
+                      onClick={() => setPicked((p) => (p.includes(f) ? p.filter((x) => x !== f) : [...p, f]))}
+                    >
+                      {label(f)}
+                    </button>
                   ))}
                 </div>
-                <select name="reason" aria-label="Business reason" required>
+                <select
+                  name="reason"
+                  aria-label="Business reason"
+                  required
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                >
                   <option value="">Select a business reason</option>
-                  {['Verify callback', 'Confirm delivery', 'Resolve dispute'].map((v) => (
+                  {REASONS.map((v) => (
                     <option key={v}>{v}</option>
                   ))}
                 </select>
-                <button disabled={busy} className="primary">
-                  Send request
+                <p className="case-next" aria-live="polite">
+                  {picked.length && reason
+                    ? `You are asking for ${picked.map(label).join(' and ')} to ${reason.toLowerCase()}. If approved, you can reveal it during a 15-minute window by confirming your password.`
+                    : picked.length
+                      ? 'Now choose a business reason.'
+                      : 'Pick at least one field.'}
+                </p>
+                <button disabled={busy || !picked.length || !reason} className="primary">
+                  {busy ? 'Sending…' : 'Send request'}
                 </button>
               </form>
             </details>
           )}
         </>
       )}
+      {sent && <small role="status">{sent}</small>}
       {error && <p role="alert">{error}</p>}
     </article>
   )
@@ -245,26 +362,51 @@ export function Cases({ work, refresh }: Props) {
     const timer = setInterval(() => tick(work.now + Math.floor((Date.now() - start) / 1000)), 1000)
     return () => clearInterval(timer)
   }, [work])
+  const [fresh] = useState(() => sessionStorage.getItem(NEW_CASE_KEY))
+  useEffect(() => sessionStorage.removeItem(NEW_CASE_KEY), [])
   const manager = me?.role === 'security_admin' || me?.role === 'auditor'
+  const pending = work.grants.filter((g) => g.status === 'pending').length
+  const clockNow = Math.max(now, work.now)
   return (
     <div className="work stack">
       <h1>{manager ? 'Access reviews' : 'Cases and access'}</h1>
-      <p>Requests last up to 15 minutes. Closing the case ends access.</p>
+      <p>
+        {manager
+          ? pending
+            ? `${pending} ${pending === 1 ? 'request is' : 'requests are'} waiting for your review. Approval opens access for 15 minutes.`
+            : 'Nothing is waiting for review. Approval opens access for 15 minutes.'
+          : 'Open a case from the workspace, record what you check, and request temporary access only when the case needs it. Resolving the case ends access.'}
+      </p>
       <div className={manager ? 'stack' : 'duo'}>
         {!manager && (
           <div className="stack">
             <h2>My cases</h2>
-            {!work.cases.length && <a href="#/desk">Find a customer to start a case</a>}
+            {!work.cases.length && (
+              <section className="sheet">
+                <p>No cases yet. Search for a customer in the workspace, then choose a case type.</p>
+                <a href="#/desk">Go to the workspace</a>
+              </section>
+            )}
             {work.cases.map((c) => (
-              <CaseCard key={c.id} item={c} refresh={refresh} support={me?.role === 'support'} />
+              <CaseCard
+                key={c.id}
+                item={c}
+                refresh={refresh}
+                support={me?.role === 'support'}
+                grants={work.grants.filter((g) => g.case_id === c.id)}
+                now={clockNow}
+                fresh={c.id === fresh}
+              />
             ))}
           </div>
         )}
         <div className="stack">
-          <h2>Requests</h2>
-          {!work.grants.length && <p>No requests yet.</p>}
+          <h2>Requests{pending > 0 && <span className="mask-tag ml-2">{pending} pending</span>}</h2>
+          {!work.grants.length && (
+            <p>{manager ? 'No requests yet.' : 'No requests yet. Ask for access from inside a case.'}</p>
+          )}
           {work.grants.map((g) => (
-            <RequestCard key={g.id} g={g} now={Math.max(now, work.now)} refresh={refresh} />
+            <RequestCard key={g.id} g={g} now={clockNow} refresh={refresh} />
           ))}
         </div>
       </div>

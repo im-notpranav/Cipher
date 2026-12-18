@@ -16,6 +16,7 @@ import hmac
 import sqlite3
 
 import pytest
+import sqlglot
 from gateway_fixtures import (
     CONNECTION,
     CUSTOMERS,
@@ -445,6 +446,50 @@ def test_deny_rule_rejects_any_reference(run):
         ).reason
         is DenyReason.COLUMN_DENIED
     )
+
+
+# ── rewritten SQL (shown to the caller in the console's "Under the hood" panel) ─
+
+
+def test_result_carries_the_sql_sent_to_the_database(run, adapter):
+    sql = "SELECT full_name, mobile FROM customers LIMIT 5"
+    result = run("support", sql)
+    same = sqlglot.parse_one(result.rewritten_sql, read="sqlite").sql(dialect="sqlite")
+    assert same == adapter.executed[-1][0]  # pretty-printed, otherwise identical
+    assert result.rewritten_sql != sql
+    assert (
+        result.rewritten_sql.count("SELECT") == 2
+    )  # the table became a masked subquery
+    for raw in (*RAW_MOBILES, *RAW_PANS, *RAW_AADHAAR, *RAW_DOBS):
+        assert raw not in result.rewritten_sql  # expressions only, never stored values
+
+
+def test_rewritten_sql_never_echoes_caller_literals(run, adapter):
+    result = run(
+        "support", f"SELECT city FROM customers WHERE mobile = '{RAW_MOBILES[0]}'"
+    )
+    assert (
+        RAW_MOBILES[0] in adapter.executed[-1][0]
+    )  # the database still gets the value
+    assert RAW_MOBILES[0] not in result.rewritten_sql
+    assert "= ?" in result.rewritten_sql
+
+
+def test_rewritten_sql_keeps_masking_literals(run):
+    sql = "SELECT pan FROM kyc WHERE customer_id = 1"
+    assert f"'{REDACTED_TEXT}'" in run("support", sql).rewritten_sql
+
+
+def test_rewritten_sql_differs_by_role(run):
+    sql = "SELECT full_name FROM customers"
+    assert run("support", sql).rewritten_sql != run("auditor", sql).rewritten_sql
+
+
+def test_audit_never_stores_the_rewritten_sql(run, sink):
+    result = run("support", "SELECT mobile FROM customers")
+    assert result.rewritten_sql
+    dump = " ".join(e.model_dump_json() for e in sink.events)
+    assert result.rewritten_sql not in dump and "(SELECT" not in dump
 
 
 # ── audit ────────────────────────────────────────────────────────────────────

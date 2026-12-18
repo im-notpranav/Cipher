@@ -86,6 +86,9 @@ def test_access(client: TestClient) -> None:
     ).json()
     assert out["role"] == "support" and out["rows"][0][0].startswith("XXXXXX")
     assert (
+        out["rewritten_sql"].count("SELECT") == 2
+    )  # the SQL the DB received, shown in the console
+    assert (
         out["columns"][0]["source"] == "customers.mobile"
         and len(out["audit_hash"]) == 12
     )

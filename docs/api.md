@@ -96,10 +96,19 @@ interface MaskingResult {
   elapsed_ms: number
   audit_seq: number
   audit_hash: string             // first 12 hex characters are enough for the UI
+  rewritten_sql?: string         // only on POST /api/query and POST /api/compare, see below
 }
 
 interface ApiError { reason_code: string; message: string; column?: string; audit_seq?: number }
 ```
+
+**`rewritten_sql`** is the SQL the gateway sent to the source database after every table reference
+was replaced by its masked subquery, in that engine's dialect. The caller's literals are shown as
+`?` (numbers in `LIMIT` / `OFFSET` stay), so a value typed into a `WHERE` clause is never echoed
+back. It holds masking expressions only, never stored values. It is returned only where the caller
+wrote the query (`/api/query`, `/api/compare`); server-built queries (`/work/search`, `/work/reveal`)
+never include it. It is never written to the audit, which keeps the literal-free normalised query.
+The console's "Under the hood" panel shows it next to the query as typed.
 
 ## Endpoints
 

@@ -190,6 +190,10 @@ class MaskingResult(BaseModel):
         0  # AGGREGATE_ONLY groups below min_group that were dropped
     )
     elapsed_ms: float = Field(ge=0.0, default=0.0)
+    # The SQL the gateway sent to the source database, after every table reference was replaced by
+    # its masked subquery. It holds expressions and the caller's own literals, never stored values.
+    # Return it only to the caller who wrote the query; never store it in the audit or logs.
+    rewritten_sql: str | None = None
 
     @property
     def masked_column_count(self) -> int:

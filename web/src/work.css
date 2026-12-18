@@ -316,3 +316,55 @@ dialog.sheet:not([open]) {
     padding-top: 8px;
   }
 }
+
+/* Cases: guidance line, fresh-case highlight, request progress */
+.case-next {
+  border-left: 2px solid var(--color-accent);
+  padding: 4px 0 4px 12px;
+}
+.work .sheet.fresh {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+.case-request {
+  gap: 10px;
+  border-top: 1px solid var(--hairline);
+  padding-top: 14px;
+}
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 13px;
+}
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-ink-3);
+}
+.steps li::before {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  content: '';
+}
+.steps li[data-state='done'] {
+  color: var(--color-allowed);
+}
+.steps li[data-state='done']::before {
+  background: currentColor;
+}
+.steps li[data-state='current'] {
+  color: var(--color-accent);
+}
+.steps li[data-state='current']::before {
+  background: color-mix(in srgb, currentColor 35%, transparent);
+}
+.steps li[data-state='stopped'] {
+  color: var(--color-denied);
+}
+.steps li[data-state='stopped']::before {
+  background: currentColor;
+}

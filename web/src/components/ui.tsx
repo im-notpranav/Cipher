@@ -284,7 +284,7 @@ export function Button({
 }
 
 const SQL_KEYWORDS = new Set(
-  'SELECT FROM WHERE JOIN USING ON AND OR NOT LIMIT ORDER BY GROUP HAVING AS DESC ASC COUNT SUM AVG MIN MAX LIKE IN IS NULL UNION UPDATE SET DROP TABLE'.split(
+  'SELECT FROM WHERE JOIN INNER LEFT USING ON AND OR NOT LIMIT OFFSET ORDER BY GROUP HAVING AS DESC ASC COUNT SUM AVG MIN MAX LIKE IN IS NULL UNION UPDATE SET DROP TABLE CASE WHEN THEN ELSE END CAST TEXT SUBSTR LENGTH REPLACE PRINTF REPEAT'.split(
     ' ',
   ),
 )
@@ -308,9 +308,15 @@ export function SqlBlock({
             {numbered && (
               <span className="mr-4 inline-block w-5 text-right text-ink-3 select-none">{li + 1}</span>
             )}
-            {line.split(/('[^']*'|\b\w+\b)/).map((tok, i) => {
+            {line.split(/('[^']*'|\?|\b\w+\b)/).map((tok, i) => {
               if (!tok) return null
-              if (tok.startsWith("'"))
+              if (tok.startsWith('_cipher_'))
+                return (
+                  <span key={i} className="text-pii">
+                    {tok}
+                  </span>
+                )
+              if (tok.startsWith("'") || tok === '?')
                 return (
                   <span key={i} className="text-fin">
                     {tok}

@@ -79,6 +79,7 @@ def test_tasks(team: tuple[TestClient, TestClient]) -> None:
         return response.json()
 
     out = search("auto", "show mobile for " + DEMO)
+    assert "rewritten_sql" not in out  # server-built queries never expose their SQL
     assert [x["action"] for x in out["columns"]] == [
         "FULL",
         "FULL",
