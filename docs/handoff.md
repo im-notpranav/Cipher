@@ -23,6 +23,22 @@ Branch `claude/phase4-screens`. Both screens talk to the live API; only Login, A
   below). The screen sends the selected connection's column keys, so a PostgreSQL connection with
   the same schema works; a different schema would get `UNKNOWN_COLUMN`.
 
+### Test review (Claude Code, 2026-12-18), for Codex
+
+`python -m pytest`: 211 passed. Gaps, most serious first:
+
+| Location | Finding | Requested change |
+|---|---|---|
+| `tests/attacks/test_attacks.py:172`, `:132` | Still asserts the AGGREGATE_ONLY High finding: `(2, 10)` is one customer's five rows, released. `MIN`/`MAX` are still treated as allowed aggregates. | Assert suppression and denial as in fix steps 3–4 of the High item below. |
+| `tests/api/test_api.py:127` | The preview isolation check patches only `introspect`. A preview that called `execute` or `sample` on the source would still pass. | Patch every source read on the adapter to fail. |
+| `tests/api/test_api.py:134` | `PUT /api/policies/{role}` rejections in `docs/api.md` are partly untested: a body whose `role` differs from the path, and a body containing `version`. | Add both cases (400 `INVALID_POLICY`, no new version). |
+| `tests/api/test_api.py:172` | The disclosure check covers query, audit and discovery, but not compare, preview or `GET /api/policies`. The audit filters (`decision`, `before_seq`, limit cap 200) are untested. | Extend the marker check and add filter tests. |
+| `web/e2e/` | Only the Login demo guide is tested. The phase 4 gate needs the demo-path e2e. | Cover sign-in, Console, Compare, Discovery review and a policy save. |
+
+Claude Code's own gap: `tests/gateway/test_gateway_spec.py:345` has no fixture case where one
+customer contributes `min_group` or more rows, which is why the spec missed the High finding. Adding
+that case is pending the user's decision, because it fails until the gateway fix lands.
+
 ## Temporary presentation guide on Login (Codex)
 
 In the local Vite development server, sign out and choose **Demo queries** or use
