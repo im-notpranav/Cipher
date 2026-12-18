@@ -26,7 +26,6 @@ from __future__ import annotations
 import re
 import sqlite3
 import uuid
-from pathlib import Path
 from typing import Any
 
 from cipher.contracts import (
@@ -61,10 +60,22 @@ HMAC_KEY = b"test-hmac-key-not-a-secret"
 
 # ── synthetic source data ────────────────────────────────────────────────────
 
-SEGMENTS = ["RETAIL"] * 6 + ["PREMIUM"] * 5 + ["NRI"]  # RETAIL 6, PREMIUM 5, NRI 1 (below k=5)
+SEGMENTS = (
+    ["RETAIL"] * 6 + ["PREMIUM"] * 5 + ["NRI"]
+)  # RETAIL 6, PREMIUM 5, NRI 1 (below k=5)
 NAMES = [
-    "Suhani Sant", "Yutika Suri", "Devansh Bhatt", "Ira Kapoor", "Kabir Chaudhry", "Anaya Pillai",
-    "Rohan Mehta", "Tara Iyer", "Ira Kapoor", "Vivaan Rao", "Meher Gill", "Zoya Qadri",
+    "Suhani Sant",
+    "Yutika Suri",
+    "Devansh Bhatt",
+    "Ira Kapoor",
+    "Kabir Chaudhry",
+    "Anaya Pillai",
+    "Rohan Mehta",
+    "Tara Iyer",
+    "Ira Kapoor",
+    "Vivaan Rao",
+    "Meher Gill",
+    "Zoya Qadri",
 ]
 CUSTOMERS = [
     {
@@ -86,7 +97,11 @@ KYC = [
     for i, c in enumerate(CUSTOMERS)
 ]
 ACCOUNTS = [
-    {"account_id": 5000 + c["customer_id"], "customer_id": c["customer_id"], "balance": 10_000 * c["customer_id"] + 250}
+    {
+        "account_id": 5000 + c["customer_id"],
+        "customer_id": c["customer_id"],
+        "balance": 10_000 * c["customer_id"] + 250,
+    }
     for c in CUSTOMERS
 ]
 TICKETS = [
@@ -105,7 +120,12 @@ TABLES: dict[str, list[dict[str, Any]]] = {
     "accounts": ACCOUNTS,
     "support_tickets": TICKETS,
 }
-TYPES = {"customer_id": "INTEGER", "account_id": "INTEGER", "ticket_id": "INTEGER", "balance": "NUMERIC(14,2)"}
+TYPES = {
+    "customer_id": "INTEGER",
+    "account_id": "INTEGER",
+    "ticket_id": "INTEGER",
+    "balance": "NUMERIC(14,2)",
+}
 
 RAW_PANS = [k["pan"] for k in KYC]
 RAW_MOBILES = [c["mobile"] for c in CUSTOMERS]
@@ -117,8 +137,13 @@ def _connect() -> sqlite3.Connection:
     con = sqlite3.connect(":memory:", check_same_thread=False)
     for table, rows in TABLES.items():
         cols = list(rows[0])
-        con.execute(f"CREATE TABLE {table} ({', '.join(f'{c} {TYPES.get(c, 'TEXT')}' for c in cols)})")
-        con.executemany(f"INSERT INTO {table} VALUES ({', '.join('?' for _ in cols)})", [tuple(r.values()) for r in rows])
+        con.execute(
+            f"CREATE TABLE {table} ({', '.join(f'{c} {TYPES.get(c, "TEXT")}' for c in cols)})"
+        )
+        con.executemany(
+            f"INSERT INTO {table} VALUES ({', '.join('?' for _ in cols)})",
+            [tuple(r.values()) for r in rows],
+        )
     con.commit()
     return con
 
@@ -138,7 +163,9 @@ class FakeAdapter:
         tables = tuple(
             TableInfo(
                 name=name,
-                columns=tuple(ColumnInfo(name=c, data_type=TYPES.get(c, "TEXT")) for c in rows[0]),
+                columns=tuple(
+                    ColumnInfo(name=c, data_type=TYPES.get(c, "TEXT")) for c in rows[0]
+                ),
                 row_count=len(rows),
             )
             for name, rows in TABLES.items()
@@ -186,7 +213,10 @@ class MemorySink:
         prev = self.events[-1].hash if self.events else GENESIS_HASH
         event_id = uuid.uuid4().hex
         event = AuditEvent(
-            **draft.model_dump(), seq=seq, event_id=event_id, prev_hash=prev,
+            **draft.model_dump(),
+            seq=seq,
+            event_id=event_id,
+            prev_hash=prev,
             hash=chain_hash(prev, seq, event_id, draft),
         )
         self.events.append(event)
@@ -195,7 +225,9 @@ class MemorySink:
     def verify(self) -> ChainReport:
         return verify_events(self.events)
 
-    def list(self, *, limit: int = 100, before_seq=None, decision=None, actor_id=None) -> list[AuditEvent]:
+    def list(
+        self, *, limit: int = 100, before_seq=None, decision=None, actor_id=None
+    ) -> list[AuditEvent]:
         return list(reversed(self.events))[:limit]
 
 
@@ -210,12 +242,21 @@ PII = frozenset({Sensitivity.PII_HIGH})
 FIN = frozenset({Sensitivity.FINANCIAL_CONFIDENTIAL})
 
 
-def _rec(key: str, pii_type: PiiType | None, labels: frozenset[Sensitivity] = frozenset(),
-         status: ReviewStatus = ReviewStatus.AUTO) -> ClassificationRecord:
+def _rec(
+    key: str,
+    pii_type: PiiType | None,
+    labels: frozenset[Sensitivity] = frozenset(),
+    status: ReviewStatus = ReviewStatus.AUTO,
+) -> ClassificationRecord:
     table, column = key.split(".")
     return ClassificationRecord(
-        column=ColumnRef(table=table, column=column), data_type="TEXT", labels=labels, pii_type=pii_type,
-        confidence=0.95, status=status, classifier_version="test",
+        column=ColumnRef(table=table, column=column),
+        data_type="TEXT",
+        labels=labels,
+        pii_type=pii_type,
+        confidence=0.95,
+        status=status,
+        classifier_version="test",
     )
 
 
@@ -230,7 +271,9 @@ CLASSIFICATIONS: dict[str, ClassificationRecord] = {
         _rec("customers.segment", None),
         _rec("kyc.customer_id", PiiType.CUSTOMER_REF),
         _rec("kyc.pan", PiiType.PAN, PII),
-        _rec("kyc.field_04", PiiType.AADHAAR, PII, ReviewStatus.NEEDS_REVIEW),  # cryptic name: pending
+        _rec(
+            "kyc.field_04", PiiType.AADHAAR, PII, ReviewStatus.NEEDS_REVIEW
+        ),  # cryptic name: pending
         _rec("accounts.account_id", None),
         _rec("accounts.customer_id", PiiType.CUSTOMER_REF),
         _rec("accounts.balance", PiiType.BALANCE, FIN),
@@ -249,7 +292,9 @@ FULL = R(action=MaskAction.FULL)
 
 POLICIES: dict[str, RolePolicy] = {
     "support": RolePolicy(
-        role="support", display_name="Customer support", version=4,
+        role="support",
+        display_name="Customer support",
+        version=4,
         permissions=frozenset({Permission.QUERY_DATA}),
         allowed_tables=frozenset({"customers", "kyc", "accounts", "support_tickets"}),
         column_rules={"customers.dob": R(action=MaskAction.DENY)},
@@ -259,20 +304,32 @@ POLICIES: dict[str, RolePolicy] = {
             PiiType.FREE_TEXT: R(action=MaskAction.SCRUB),
             PiiType.CUSTOMER_REF: FULL,
         },
-        sensitivity_rules={Sensitivity.PII_HIGH: REDACT, Sensitivity.FINANCIAL_CONFIDENTIAL: REDACT},
-    ),
-    "analyst": RolePolicy(
-        role="analyst", display_name="Analyst", version=3,
-        permissions=frozenset({Permission.QUERY_DATA}),
-        allowed_tables=frozenset({"customers", "accounts"}),
-        pii_type_rules={PiiType.PERSON_NAME: R(action=MaskAction.HASH), PiiType.CUSTOMER_REF: FULL},
         sensitivity_rules={
             Sensitivity.PII_HIGH: REDACT,
-            Sensitivity.FINANCIAL_CONFIDENTIAL: R(action=MaskAction.AGGREGATE_ONLY, min_group=5),
+            Sensitivity.FINANCIAL_CONFIDENTIAL: REDACT,
+        },
+    ),
+    "analyst": RolePolicy(
+        role="analyst",
+        display_name="Analyst",
+        version=3,
+        permissions=frozenset({Permission.QUERY_DATA}),
+        allowed_tables=frozenset({"customers", "accounts"}),
+        pii_type_rules={
+            PiiType.PERSON_NAME: R(action=MaskAction.HASH),
+            PiiType.CUSTOMER_REF: FULL,
+        },
+        sensitivity_rules={
+            Sensitivity.PII_HIGH: REDACT,
+            Sensitivity.FINANCIAL_CONFIDENTIAL: R(
+                action=MaskAction.AGGREGATE_ONLY, min_group=5
+            ),
         },
     ),
     "auditor": RolePolicy(
-        role="auditor", display_name="Auditor", version=2,
+        role="auditor",
+        display_name="Auditor",
+        version=2,
         permissions=frozenset({Permission.QUERY_DATA, Permission.VIEW_AUDIT}),
         allowed_tables=frozenset({"customers", "kyc", "accounts"}),
         column_rules={"accounts.balance": FULL, "kyc.field_04": REDACT},
@@ -282,24 +339,37 @@ POLICIES: dict[str, RolePolicy] = {
             PiiType.PHONE: REDACT,
             PiiType.CUSTOMER_REF: FULL,
         },
-        sensitivity_rules={Sensitivity.PII_HIGH: REDACT, Sensitivity.FINANCIAL_CONFIDENTIAL: REDACT},
+        sensitivity_rules={
+            Sensitivity.PII_HIGH: REDACT,
+            Sensitivity.FINANCIAL_CONFIDENTIAL: REDACT,
+        },
     ),
     "security_admin": RolePolicy(
-        role="security_admin", display_name="Security admin", version=5,
-        permissions=frozenset({Permission.COMPARE_ROLES, Permission.VIEW_AUDIT, Permission.EDIT_POLICIES}),
+        role="security_admin",
+        display_name="Security admin",
+        version=5,
+        permissions=frozenset(
+            {Permission.COMPARE_ROLES, Permission.VIEW_AUDIT, Permission.EDIT_POLICIES}
+        ),
     ),
 }
 
 PRINCIPALS = {
-    role: Principal(user_id=f"u-{role}", display_name=f"Test {role}", role=role) for role in POLICIES
+    role: Principal(user_id=f"u-{role}", display_name=f"Test {role}", role=role)
+    for role in POLICIES
 }
 
 
 # ── construction ─────────────────────────────────────────────────────────────────
 
 
-def make_gateway(*, adapter: FakeAdapter | None = None, audit: MemorySink | None = None,
-                 policies: dict[str, RolePolicy] | None = None, hmac_key: bytes = HMAC_KEY):
+def make_gateway(
+    *,
+    adapter: FakeAdapter | None = None,
+    audit: MemorySink | None = None,
+    policies: dict[str, RolePolicy] | None = None,
+    hmac_key: bytes = HMAC_KEY,
+):
     from cipher.gateway import build_gateway
 
     return build_gateway(

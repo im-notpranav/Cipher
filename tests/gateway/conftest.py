@@ -5,10 +5,18 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from gateway_fixtures import CONNECTION, PRINCIPALS, FakeAdapter, MemorySink, make_gateway
+from gateway_fixtures import (
+    CONNECTION,
+    PRINCIPALS,
+    FakeAdapter,
+    MemorySink,
+    make_gateway,
+)
 
 # The suite is collected once cipher/gateway exists, so `pytest` stays green before phase 2.
-if not (Path(__file__).resolve().parents[2] / "cipher" / "gateway" / "__init__.py").exists():
+if not (
+    Path(__file__).resolve().parents[2] / "cipher" / "gateway" / "__init__.py"
+).exists():
     collect_ignore_glob = ["test_*.py"]
 
 

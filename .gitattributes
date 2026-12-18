@@ -1,0 +1,5 @@
+# Store and check out text with LF so formatters report the same result on every OS.
+* text=auto eol=lf
+*.png binary
+*.pdf binary
+*.zip binary

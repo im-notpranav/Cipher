@@ -16,19 +16,6 @@ import hmac
 import sqlite3
 
 import pytest
-
-from cipher.contracts import (
-    REDACTED_TEXT,
-    AuditAction,
-    ColumnRef,
-    Decision,
-    DenyReason,
-    MaskAction,
-    Principal,
-    QueryDenied,
-    Sensitivity,
-)
-
 from gateway_fixtures import (
     CONNECTION,
     CUSTOMERS,
@@ -46,6 +33,18 @@ from gateway_fixtures import (
     assert_no_raw,
     column,
     make_gateway,
+)
+
+from cipher.contracts import (
+    REDACTED_TEXT,
+    AuditAction,
+    ColumnRef,
+    Decision,
+    DenyReason,
+    MaskAction,
+    Principal,
+    QueryDenied,
+    Sensitivity,
 )
 
 
@@ -75,7 +74,10 @@ def token(value: object, key: bytes = HMAC_KEY) -> str:
     ],
 )
 def test_only_select_is_allowed(run, adapter, sql):
-    assert denied(run, "support", sql).reason in {DenyReason.NOT_SELECT, DenyReason.PARSE_ERROR}
+    assert denied(run, "support", sql).reason in {
+        DenyReason.NOT_SELECT,
+        DenyReason.PARSE_ERROR,
+    }
     assert adapter.executed == []
 
 
@@ -86,11 +88,17 @@ def test_multiple_statements_are_rejected(run, adapter):
 
 
 def test_garbage_is_a_parse_error(run):
-    assert denied(run, "support", "SELEC city FRM customers").reason is DenyReason.PARSE_ERROR
+    assert (
+        denied(run, "support", "SELEC city FRM customers").reason
+        is DenyReason.PARSE_ERROR
+    )
 
 
 def test_table_outside_the_role_is_denied(run):
-    assert denied(run, "analyst", "SELECT pan FROM kyc").reason is DenyReason.TABLE_NOT_ALLOWED
+    assert (
+        denied(run, "analyst", "SELECT pan FROM kyc").reason
+        is DenyReason.TABLE_NOT_ALLOWED
+    )
 
 
 def test_unknown_and_system_tables_are_denied(run):
@@ -100,7 +108,10 @@ def test_unknown_and_system_tables_are_denied(run):
 
 
 def test_unknown_column_is_denied(run):
-    assert denied(run, "support", "SELECT nickname FROM customers").reason is DenyReason.UNKNOWN_COLUMN
+    assert (
+        denied(run, "support", "SELECT nickname FROM customers").reason
+        is DenyReason.UNKNOWN_COLUMN
+    )
 
 
 @pytest.mark.parametrize(
@@ -115,7 +126,10 @@ def test_unapproved_functions_are_denied(run, sql):
 
 
 def test_role_without_query_permission_is_denied(run, adapter):
-    assert denied(run, "security_admin", "SELECT city FROM customers").reason is DenyReason.PERMISSION
+    assert (
+        denied(run, "security_admin", "SELECT city FROM customers").reason
+        is DenyReason.PERMISSION
+    )
     assert adapter.executed == []
 
 
@@ -139,7 +153,12 @@ ORDER BY c.customer_id
 
 def test_support_view(run, sink):
     r = run("support", SQL_JOIN)
-    assert [c.action for c in r.columns] == [MaskAction.FULL, MaskAction.PARTIAL, MaskAction.REDACT, MaskAction.REDACT]
+    assert [c.action for c in r.columns] == [
+        MaskAction.FULL,
+        MaskAction.PARTIAL,
+        MaskAction.REDACT,
+        MaskAction.REDACT,
+    ]
     assert column(r, "full_name") == [c["full_name"] for c in CUSTOMERS]
     assert column(r, "mobile") == ["XXXXXX" + c["mobile"][-4:] for c in CUSTOMERS]
     assert set(column(r, "pan")) == {REDACTED_TEXT}
@@ -151,18 +170,28 @@ def test_support_view(run, sink):
 
 def test_auditor_view(run):
     r = run("auditor", SQL_JOIN)
-    assert column(r, "full_name") == [c["full_name"][:2] + "X" * (len(c["full_name"]) - 2) for c in CUSTOMERS]
+    assert column(r, "full_name") == [
+        c["full_name"][:2] + "X" * (len(c["full_name"]) - 2) for c in CUSTOMERS
+    ]
     assert column(r, "pan") == [k["pan"][:3] + "XXXXXX" + k["pan"][-1] for k in KYC]
     assert set(column(r, "mobile")) == {REDACTED_TEXT}
-    assert [float(v) for v in column(r, "balance")] == [10_000 * c["customer_id"] + 250 for c in CUSTOMERS]
+    assert [float(v) for v in column(r, "balance")] == [
+        10_000 * c["customer_id"] + 250 for c in CUSTOMERS
+    ]
     assert_no_raw(r, RAW_PANS + RAW_MOBILES)
 
 
 def test_result_columns_carry_source_labels_and_action(run):
-    r = run("support", "SELECT k.pan AS id_no, c.city FROM kyc k JOIN customers c ON c.customer_id = k.customer_id")
+    r = run(
+        "support",
+        "SELECT k.pan AS id_no, c.city FROM kyc k JOIN customers c ON c.customer_id = k.customer_id",
+    )
     pan, city = r.columns
     assert pan.name == "id_no" and pan.source == ColumnRef(table="kyc", column="pan")
-    assert pan.labels == frozenset({Sensitivity.PII_HIGH}) and pan.action is MaskAction.REDACT
+    assert (
+        pan.labels == frozenset({Sensitivity.PII_HIGH})
+        and pan.action is MaskAction.REDACT
+    )
     assert city.action is MaskAction.FULL and city.labels == frozenset()
     assert r.masked_column_count == 1
 
@@ -176,7 +205,9 @@ def test_unmasked_query_is_audited_as_allowed(run, sink):
 def test_expression_over_partial_column_never_shows_kept_prefix(run):
     # The auditor keeps the first 3 PAN characters; a 3-character slice is computed on the masked
     # value, so it is exactly those 3 characters and nothing more.
-    r = run("auditor", "SELECT substr(pan, 1, 4) AS short FROM kyc ORDER BY customer_id")
+    r = run(
+        "auditor", "SELECT substr(pan, 1, 4) AS short FROM kyc ORDER BY customer_id"
+    )
     assert column(r, "short") == [k["pan"][:3] + "X" for k in KYC]
 
 
@@ -200,9 +231,13 @@ def test_star_omits_unreviewed_columns(run):
 
 
 def test_max_rows_truncates(adapter, sink):
-    policies = dict(POLICIES, support=POLICIES["support"].model_copy(update={"max_rows": 5}))
+    policies = dict(
+        POLICIES, support=POLICIES["support"].model_copy(update={"max_rows": 5})
+    )
     gw = make_gateway(adapter=adapter, audit=sink, policies=policies)
-    r = gw.run(PRINCIPALS["support"], "SELECT city FROM customers", connection=CONNECTION)
+    r = gw.run(
+        PRINCIPALS["support"], "SELECT city FROM customers", connection=CONNECTION
+    )
     assert len(r.rows) == 5 and r.truncated
     assert adapter.executed[-1][1] == 5
 
@@ -232,7 +267,9 @@ def test_expressions_see_masked_values(run):
         "FROM kyc k JOIN customers c ON c.customer_id = k.customer_id",
     )
     assert_no_raw(r, [p[:5] for p in RAW_PANS] + RAW_PANS)
-    assert set(column(r, "n")) == {10}  # length of the masked string, which keeps the length
+    assert set(column(r, "n")) == {
+        10
+    }  # length of the masked string, which keeps the length
 
 
 @pytest.mark.parametrize(
@@ -256,14 +293,19 @@ def test_no_syntax_reaches_the_raw_column(run, sql):
 def test_order_by_a_hidden_column_does_not_sort_by_raw_values(run):
     base = "SELECT c.customer_id FROM customers c JOIN kyc k ON k.customer_id = c.customer_id ORDER BY k.pan {}, c.customer_id"
     # Every pan is REDACTED for support, so both orders fall through to customer_id.
-    assert run("support", base.format("ASC")).rows == run("support", base.format("DESC")).rows
+    assert (
+        run("support", base.format("ASC")).rows
+        == run("support", base.format("DESC")).rows
+    )
 
 
 # ── HASH and SCRUB are applied after fetch, so they are projection-only ──────
 
 
 def test_hash_tokens_are_keyed_and_stable(run):
-    r1 = run("analyst", "SELECT customer_id, full_name FROM customers ORDER BY customer_id")
+    r1 = run(
+        "analyst", "SELECT customer_id, full_name FROM customers ORDER BY customer_id"
+    )
     r2 = run("analyst", "SELECT full_name FROM customers ORDER BY customer_id")
     tokens = column(r1, "full_name")
     assert tokens == [token(c["full_name"]) for c in CUSTOMERS]
@@ -290,8 +332,14 @@ def test_hash_column_outside_plain_projection_is_denied(run, sql):
 
 
 def test_scrub_replaces_embedded_identifiers(run):
-    r = run("support", "SELECT ticket_id, description FROM support_tickets ORDER BY ticket_id")
-    assert column(r, "description")[0] == "Customer called from [PHONE] about PAN [PAN] update."
+    r = run(
+        "support",
+        "SELECT ticket_id, description FROM support_tickets ORDER BY ticket_id",
+    )
+    assert (
+        column(r, "description")[0]
+        == "Customer called from [PHONE] about PAN [PAN] update."
+    )
     assert_no_raw(r, RAW_MOBILES + RAW_PANS)
     assert r.columns[1].action is MaskAction.SCRUB
 
@@ -322,7 +370,10 @@ GROUP BY c.segment ORDER BY c.segment
 def test_aggregates_are_allowed_and_small_groups_suppressed(run, sink):
     r = run("analyst", SEGMENT_TOTALS)
     rows = {row[0]: (row[1], float(row[2])) for row in r.rows}
-    assert rows == {"PREMIUM": (5, 451_250.0), "RETAIL": (6, 211_500.0)}  # NRI has 1 customer
+    assert rows == {
+        "PREMIUM": (5, 451_250.0),
+        "RETAIL": (6, 211_500.0),
+    }  # NRI has 1 customer
     assert r.suppressed_groups == 1
     assert r.columns[2].action is MaskAction.AGGREGATE_ONLY
     assert sink.events[-1].decision is Decision.MASKED
@@ -346,7 +397,7 @@ def test_raw_use_of_aggregate_only_column_is_denied(run, sql):
     "sql",
     [
         "SELECT customer_id, SUM(balance) FROM accounts GROUP BY customer_id",  # one row per group
-        "SELECT SUM(balance) FROM accounts WHERE customer_id = 3",               # filtered to one person
+        "SELECT SUM(balance) FROM accounts WHERE customer_id = 3",  # filtered to one person
         "SELECT MAX(balance) FROM accounts WHERE account_id IN (5001, 5002)",
     ],
 )
@@ -365,11 +416,17 @@ def test_needs_review_column_is_denied(run):
 
 
 def test_never_classified_column_is_denied(run):
-    assert denied(run, "support", "SELECT status FROM support_tickets").reason is DenyReason.UNREVIEWED_COLUMN
+    assert (
+        denied(run, "support", "SELECT status FROM support_tickets").reason
+        is DenyReason.UNREVIEWED_COLUMN
+    )
 
 
 def test_unreviewed_column_in_where_is_denied_too(run):
-    assert denied(run, "support", "SELECT pan FROM kyc WHERE field_04 LIKE '2%'").reason is DenyReason.UNREVIEWED_COLUMN
+    assert (
+        denied(run, "support", "SELECT pan FROM kyc WHERE field_04 LIKE '2%'").reason
+        is DenyReason.UNREVIEWED_COLUMN
+    )
 
 
 def test_admin_column_rule_overrides_review_status(run):
@@ -378,8 +435,16 @@ def test_admin_column_rule_overrides_review_status(run):
 
 
 def test_deny_rule_rejects_any_reference(run):
-    assert denied(run, "support", "SELECT dob FROM customers").reason is DenyReason.COLUMN_DENIED
-    assert denied(run, "support", "SELECT city FROM customers WHERE dob > '1980-01-01'").reason is DenyReason.COLUMN_DENIED
+    assert (
+        denied(run, "support", "SELECT dob FROM customers").reason
+        is DenyReason.COLUMN_DENIED
+    )
+    assert (
+        denied(
+            run, "support", "SELECT city FROM customers WHERE dob > '1980-01-01'"
+        ).reason
+        is DenyReason.COLUMN_DENIED
+    )
 
 
 # ── audit ────────────────────────────────────────────────────────────────────
@@ -391,9 +456,20 @@ def test_every_call_writes_exactly_one_event(run, sink):
         run("support", "DELETE FROM customers")
     with pytest.raises(QueryDenied):
         run("analyst", "SELECT balance FROM accounts")
-    assert [e.decision for e in sink.events] == [Decision.ALLOWED, Decision.DENIED, Decision.DENIED]
-    assert [e.deny_reason for e in sink.events] == [None, DenyReason.NOT_SELECT, DenyReason.AGGREGATE_REQUIRED]
-    assert all(e.action is AuditAction.QUERY and e.actor_id.startswith("u-") for e in sink.events)
+    assert [e.decision for e in sink.events] == [
+        Decision.ALLOWED,
+        Decision.DENIED,
+        Decision.DENIED,
+    ]
+    assert [e.deny_reason for e in sink.events] == [
+        None,
+        DenyReason.NOT_SELECT,
+        DenyReason.AGGREGATE_REQUIRED,
+    ]
+    assert all(
+        e.action is AuditAction.QUERY and e.actor_id.startswith("u-")
+        for e in sink.events
+    )
     assert sink.verify().ok
 
 
@@ -402,14 +478,20 @@ def test_audit_records_rules_tables_and_counts(run, sink):
     e = sink.events[-1]
     assert set(e.tables) == {"customers", "kyc", "accounts"}
     applied = {(r.column.key, r.action) for r in e.rules}
-    assert {("kyc.pan", MaskAction.REDACT), ("customers.mobile", MaskAction.PARTIAL)} <= applied
+    assert {
+        ("kyc.pan", MaskAction.REDACT),
+        ("customers.mobile", MaskAction.PARTIAL),
+    } <= applied
     assert e.row_count == 12 and e.policy_version == 4 and e.role == "support"
     assert e.connection == CONNECTION
 
 
 def test_audit_never_stores_literals_or_raw_values(run, sink):
     secret = "ZZ-SECRET-LITERAL"
-    run("support", f"SELECT full_name AS zz_alias_secret FROM customers WHERE city = '{secret}'")
+    run(
+        "support",
+        f"SELECT full_name AS zz_alias_secret FROM customers WHERE city = '{secret}'",
+    )
     with pytest.raises(QueryDenied):
         run("support", f"SELECT pan FROM kyc WHERE field_04 = '{RAW_AADHAAR[0]}'")
     dump = " ".join(e.model_dump_json() for e in sink.events)
@@ -419,14 +501,20 @@ def test_audit_never_stores_literals_or_raw_values(run, sink):
 
 
 def test_denial_messages_never_echo_values(run):
-    e = denied(run, "support", f"SELECT pan FROM kyc WHERE field_04 = '{RAW_AADHAAR[0]}'")
+    e = denied(
+        run, "support", f"SELECT pan FROM kyc WHERE field_04 = '{RAW_AADHAAR[0]}'"
+    )
     assert RAW_AADHAAR[0] not in e.safe_message and RAW_AADHAAR[0] not in str(e)
 
 
 def test_audit_failure_returns_no_data(adapter):
     gw = make_gateway(adapter=adapter, audit=BrokenSink())
     with pytest.raises(QueryDenied) as exc:
-        gw.run(PRINCIPALS["support"], "SELECT full_name FROM customers", connection=CONNECTION)
+        gw.run(
+            PRINCIPALS["support"],
+            "SELECT full_name FROM customers",
+            connection=CONNECTION,
+        )
     assert exc.value.reason is DenyReason.AUDIT_UNAVAILABLE
 
 
@@ -439,10 +527,14 @@ def test_audit_failure_on_a_denied_query_is_still_fail_closed():
 
 def test_engine_errors_are_sanitised_and_audited():
     sink = MemorySink()
-    boom = FakeAdapter(fail_with=sqlite3.OperationalError(f"near '{RAW_PANS[0]}': syntax error"))
+    boom = FakeAdapter(
+        fail_with=sqlite3.OperationalError(f"near '{RAW_PANS[0]}': syntax error")
+    )
     gw = make_gateway(adapter=boom, audit=sink)
     with pytest.raises(QueryDenied) as exc:
-        gw.run(PRINCIPALS["support"], "SELECT city FROM customers", connection=CONNECTION)
+        gw.run(
+            PRINCIPALS["support"], "SELECT city FROM customers", connection=CONNECTION
+        )
     assert exc.value.reason is DenyReason.ENGINE_ERROR
     assert RAW_PANS[0] not in str(exc.value)
     assert RAW_PANS[0] not in sink.events[-1].model_dump_json()
@@ -458,11 +550,17 @@ def test_admin_can_compare_as_another_role(gw, sink):
     assert r.role == "auditor" and r.policy_version == 2
     assert column(r, "pan") == [k["pan"][:3] + "XXXXXX" + k["pan"][-1] for k in KYC]
     e = sink.events[-1]
-    assert e.action is AuditAction.COMPARE and e.actor_id == admin.user_id and e.role == "auditor"
+    assert (
+        e.action is AuditAction.COMPARE
+        and e.actor_id == admin.user_id
+        and e.role == "auditor"
+    )
 
 
 def test_compare_needs_the_permission(gw, sink):
     with pytest.raises(QueryDenied) as exc:
-        gw.run(PRINCIPALS["support"], SQL_JOIN, connection=CONNECTION, as_role="auditor")
+        gw.run(
+            PRINCIPALS["support"], SQL_JOIN, connection=CONNECTION, as_role="auditor"
+        )
     assert exc.value.reason is DenyReason.PERMISSION
     assert sink.events[-1].decision is Decision.DENIED

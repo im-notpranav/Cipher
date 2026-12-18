@@ -8,7 +8,14 @@ from typing import Any, Literal
 from fastapi import APIRouter, Request
 from pydantic import Field
 
-from cipher.contracts import DENY, AuditAction, MaskAction, ResultColumn, ReviewStatus, RolePolicy
+from cipher.contracts import (
+    DENY,
+    AuditAction,
+    MaskAction,
+    ResultColumn,
+    ReviewStatus,
+    RolePolicy,
+)
 
 from .cases import Input, allow, record
 from .errors import Failure
@@ -266,7 +273,9 @@ def simulate(request: Request, body: Simulation) -> list[dict[str, Any]]:
                     "pii_type": item.pii_type,
                     "show_first": info.show_first,
                     "show_last": info.show_last,
-                    "min_group": rule.min_group if rule.action == MaskAction.AGGREGATE_ONLY else None,
+                    "min_group": rule.min_group
+                    if rule.action == MaskAction.AGGREGATE_ONLY
+                    else None,
                     "unreviewed_action": policy.resolve("example.unknown", None).action,
                     "value": rt.mask_sample(fictional, info, rule),
                 }

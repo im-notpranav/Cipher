@@ -8,6 +8,7 @@ __pycache__/
 *.sqlite
 *.sqlite3
 *.db
+demo_app.db
 *.db-*
 *.sqlite-*
 *.sqlite3-*
@@ -23,3 +24,12 @@ web/dist/
 .env
 .env.*
 !.env.example
+
+# local tooling: editor and agent settings can hold machine paths and test keys
+.claude/
+.vscode/
+.idea/
+*.log
+
+# submission packaging output (scripts/package_submission.py)
+dist_submission/
