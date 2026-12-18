@@ -35,6 +35,7 @@ class PiiType(StrEnum):
     AADHAAR = "AADHAAR"
     PASSPORT = "PASSPORT"
     VOTER_ID = "VOTER_ID"
+    SSN = "SSN"                      # US Social Security Number (NRI customers)
     # financial identifiers (often both labels)
     ACCOUNT_NUMBER = "ACCOUNT_NUMBER"
     CARD_NUMBER = "CARD_NUMBER"

@@ -29,6 +29,11 @@ def handle(request: Request, error: Exception) -> JSONResponse:
     if isinstance(error, Failure):
         return JSONResponse(body(error.code), error.status)
     if isinstance(error, QueryDenied):
-        status = {"PARSE_ERROR": 400, "ENGINE_ERROR": 502, "TIMEOUT": 504, "AUDIT_UNAVAILABLE": 503}
+        status = {
+            "PARSE_ERROR": 400,
+            "ENGINE_ERROR": 502,
+            "TIMEOUT": 504,
+            "AUDIT_UNAVAILABLE": 503,
+        }
         return JSONResponse(denial(error), status.get(error.reason, 403))
     return JSONResponse(body("AUDIT_UNAVAILABLE"), 503)

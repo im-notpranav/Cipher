@@ -1,0 +1,18 @@
+CREATE TABLE IF NOT EXISTS users(username TEXT PRIMARY KEY, display_name TEXT, role TEXT, password TEXT);
+CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, username TEXT, csrf TEXT, created REAL, seen REAL);
+CREATE TABLE IF NOT EXISTS failures(identity TEXT, at REAL);
+CREATE TABLE IF NOT EXISTS employee_access(username TEXT PRIMARY KEY, technical INTEGER DEFAULT 0, suspended INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS used_codes(username TEXT PRIMARY KEY, step INTEGER);
+CREATE TABLE IF NOT EXISTS cases(id TEXT PRIMARY KEY, owner TEXT, customer TEXT, category TEXT, state TEXT, at INTEGER);
+CREATE TABLE IF NOT EXISTS paused_sources(connection TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS case_notes(id TEXT, author TEXT, note TEXT, at INTEGER);
+CREATE TABLE IF NOT EXISTS grants(id TEXT PRIMARY KEY, case_id TEXT, requester TEXT, fields TEXT, reason TEXT, state TEXT, approver TEXT, expires INTEGER, at INTEGER, version INTEGER);
+CREATE TABLE IF NOT EXISTS policies(role TEXT, version INTEGER, changed_at TEXT, changed_by TEXT, policy TEXT, PRIMARY KEY(role,version));
+CREATE TABLE IF NOT EXISTS integrity(id INTEGER PRIMARY KEY, report TEXT);
+CREATE TABLE IF NOT EXISTS baselines(connection TEXT PRIMARY KEY, snapshot TEXT);
+CREATE TABLE IF NOT EXISTS case_sources(id TEXT PRIMARY KEY, identity TEXT);
+CREATE INDEX IF NOT EXISTS notes_by_case ON case_notes(id);
+CREATE INDEX IF NOT EXISTS requests_by_case ON grants(case_id,state);
+CREATE INDEX IF NOT EXISTS cases_by_owner ON cases(owner);
+CREATE INDEX IF NOT EXISTS audit_by_actor ON audit(json_extract(event,'$.actor_id'),seq DESC);
+CREATE INDEX IF NOT EXISTS audit_by_decision ON audit(json_extract(event,'$.decision'),seq DESC);

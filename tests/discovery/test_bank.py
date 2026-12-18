@@ -5,8 +5,15 @@ from pathlib import Path
 from typing import cast
 
 from cipher.contracts import (
-    Cell, ColumnInfo, DatabaseAdapter, Engine, PiiType, ReviewStatus, SchemaInfo,
-    Sensitivity, TableInfo,
+    Cell,
+    ColumnInfo,
+    DatabaseAdapter,
+    Engine,
+    PiiType,
+    ReviewStatus,
+    SchemaInfo,
+    Sensitivity,
+    TableInfo,
 )
 from cipher.discovery import Classifier
 
@@ -25,13 +32,19 @@ class SampleReader:
 
     def introspect(self) -> SchemaInfo:
         tables = []
-        for name, in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'"):
+        for (name,) in self.db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ):
             columns = tuple(
                 ColumnInfo(name=row[1], data_type=row[2], primary_key=bool(row[5]))
-                for row in self.db.execute("SELECT * FROM pragma_table_info(?)", (name,))
+                for row in self.db.execute(
+                    "SELECT * FROM pragma_table_info(?)", (name,)
+                )
             )
             tables.append(TableInfo(name=name, columns=columns))
-        return SchemaInfo(engine=Engine.SQLITE, connection="fixture", tables=tuple(tables))
+        return SchemaInfo(
+            engine=Engine.SQLITE, connection="fixture", tables=tuple(tables)
+        )
 
     def sample(self, table: str, column: str, limit: int = 200) -> list[Cell]:
         field = quote(column)
@@ -51,21 +64,37 @@ def test_bank_precision_recall() -> None:
     failures = []
     print("Label TP FP FN Precision Recall")
     for label in Sensitivity:
-        expected = {key for key, row in truth.items() if label in row["labels"].split("|")}
+        expected = {
+            key for key, row in truth.items() if label in row["labels"].split("|")
+        }
         predicted = {key for key, rec in actual.items() if label in rec.labels}
         tp = len(predicted & expected)
         precision = tp / max(1, len(predicted))
         recall = tp / len(expected)
-        print(label, tp, len(predicted - expected), len(expected - predicted),
-              f"{precision:.4f}", f"{recall:.4f}")
+        print(
+            label,
+            tp,
+            len(predicted - expected),
+            len(expected - predicted),
+            f"{precision:.4f}",
+            f"{recall:.4f}",
+        )
         if predicted != expected:
-            print("FP", sorted(predicted - expected), "FN", sorted(expected - predicted))
-        if min(precision, recall) < .9:
+            print(
+                "FP", sorted(predicted - expected), "FN", sorted(expected - predicted)
+            )
+        if min(precision, recall) < 0.9:
             failures.append(label)
-    print("Type differences", [k for k, r in actual.items() if (r.pii_type or "") != truth[k]["pii_type"]])
-    print("Review", [k for k, r in actual.items() if r.status == ReviewStatus.NEEDS_REVIEW])
+    print(
+        "Type differences",
+        [k for k, r in actual.items() if (r.pii_type or "") != truth[k]["pii_type"]],
+    )
+    print(
+        "Review",
+        [k for k, r in actual.items() if r.status == ReviewStatus.NEEDS_REVIEW],
+    )
     assert not failures
-    assert {rec.classifier_version for rec in records} == {"1.1.0"}
+    assert {rec.classifier_version for rec in records} == {"1.2.0"}
     assert actual["customers.pincode"].pii_type == PiiType.ADDRESS
     for key in ("kyc.risk_rating", "loans.interest_rate"):
         assert Sensitivity.FINANCIAL_CONFIDENTIAL in actual[key].labels

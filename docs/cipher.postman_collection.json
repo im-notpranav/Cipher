@@ -80,7 +80,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\"connection\": \"bank-sqlite\", \"sql\": \"SELECT mobile FROM customers LIMIT 5\"}"
+          "raw": "{\"connection\": \"bank-sqlite\", \"sql\": \"SELECT mob_no FROM customers LIMIT 5\"}"
         }
       }
     },
@@ -101,7 +101,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\"connection\": \"bank-sqlite\", \"sql\": \"SELECT mobile FROM customers LIMIT 5\", \"roles\": [\"support\", \"auditor\"]}"
+          "raw": "{\"connection\": \"bank-sqlite\", \"sql\": \"SELECT mob_no FROM customers LIMIT 5\", \"roles\": [\"support\", \"auditor\"]}"
         }
       }
     },
@@ -137,7 +137,7 @@
       "name": "Review",
       "request": {
         "method": "PATCH",
-        "url": "{{baseUrl}}/api/discovery/customers/mobile",
+        "url": "{{baseUrl}}/api/discovery/customers/mob_no",
         "header": [
           {
             "key": "X-Cipher-CSRF",
@@ -199,7 +199,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\"policy\":{{policy}},\"columns\":[\"customers.mobile\"]}"
+          "raw": "{\"policy\":{{policy}},\"columns\":[\"customers.mob_no\"]}"
         }
       }
     },

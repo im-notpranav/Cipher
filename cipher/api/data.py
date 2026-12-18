@@ -3,9 +3,13 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, field_validator
 
-from cipher.contracts import MaskingResult, Permission as P, QueryDenied
+from cipher.contracts import MaskingResult, QueryDenied
+from cipher.contracts import Permission as P
+
 from .auth import require
 from .errors import denial
+from .identity import require_console
+from .storage import database
 
 router = APIRouter(prefix="/api")
 
@@ -24,7 +28,12 @@ class Compare(Query):
     @field_validator("roles")
     @classmethod
     def distinct(cls, roles: list[str]) -> list[str]:
-        if len(set(roles)) != len(roles) or not set(roles) <= {"support", "analyst", "auditor", "kyc_officer"}:
+        if len(set(roles)) != len(roles) or not set(roles) <= {
+            "support",
+            "analyst",
+            "auditor",
+            "kyc_officer",
+        }:
             raise ValueError("Invalid comparison roles")
         return roles
 
@@ -39,14 +48,28 @@ def result(value: MaskingResult) -> dict[str, Any]:
 @router.get("/connections")
 def connections(request: Request) -> list[dict[str, Any]]:
     policy = request.state.policy
-    return [dict(id=name, engine=a.engine, label=name, tables=[
-        dict(name=t.name, row_count=t.row_count) for t in a.introspect().tables if policy.table_allowed(t.name)
-    ] if policy.can(P.QUERY_DATA) else []) for name, a in request.app.state.runtime.adapters.items()]
+    return [
+        {
+            "id": name,
+            "engine": a.engine,
+            "label": name,
+            "tables": [
+                {"name": t.name, "row_count": t.row_count}
+                for t in a.introspect().tables
+                if policy.table_allowed(t.name)
+            ]
+            if policy.can(P.QUERY_DATA)
+            else [],
+        }
+        for name, a in request.app.state.runtime.adapters.items()
+    ]
 
 
 @router.post("/query", dependencies=[Depends(require(P.QUERY_DATA))])
 def query(request: Request, body: Query) -> dict[str, Any]:
     rt = request.app.state.runtime
+    with database(rt.path) as db:
+        require_console(db, request.state.actor.user_id)
     return result(rt.query(request.state.actor, body.sql, body.connection))
 
 
@@ -57,8 +80,14 @@ def compare_roles(request: Request, body: Compare) -> dict[str, Any]:
     with rt.comparison(body.connection) as (gateway, connection):
         for role in body.roles:
             try:
-                results[role] = result(gateway.run(request.state.actor, body.sql,
-                                                   connection=connection, as_role=role))
+                results[role] = result(
+                    gateway.run(
+                        request.state.actor,
+                        body.sql,
+                        connection=connection,
+                        as_role=role,
+                    )
+                )
             except QueryDenied as exc:
                 if exc.reason == "AUDIT_UNAVAILABLE":
                     raise

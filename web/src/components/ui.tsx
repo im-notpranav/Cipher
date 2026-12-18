@@ -13,7 +13,17 @@ export function Glass({ className, children, ...rest }: ComponentPropsWithoutRef
   )
 }
 
-export function PageHeader({ kicker, title, deck, aside }: { kicker: string; title: ReactNode; deck: string; aside?: ReactNode }) {
+export function PageHeader({
+  kicker,
+  title,
+  deck,
+  aside,
+}: {
+  kicker: string
+  title: ReactNode
+  deck: string
+  aside?: ReactNode
+}) {
   return (
     <header className="mb-8 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
       <div className="max-w-3xl">
@@ -48,7 +58,10 @@ export function LabelChip({ label }: { label: Label | 'REVIEW' }) {
   return (
     <span
       title={label}
-      className={cx('inline-flex items-center rounded-full px-2 py-0.5 font-mono text-[10.5px] tracking-[0.08em] uppercase ring-1 ring-inset', s.cls)}
+      className={cx(
+        'inline-flex items-center rounded-full px-2 py-0.5 font-mono text-[10.5px] tracking-[0.08em] uppercase ring-1 ring-inset',
+        s.cls,
+      )}
     >
       {s.text}
     </span>
@@ -64,7 +77,12 @@ const DECISION_STYLE: Record<Decision, string> = {
 
 export function DecisionBadge({ decision }: { decision: Decision }) {
   return (
-    <span className={cx('inline-flex items-center rounded-md px-1.5 py-0.5 font-mono text-[10.5px] tracking-[0.08em]', DECISION_STYLE[decision])}>
+    <span
+      className={cx(
+        'inline-flex items-center rounded-md px-1.5 py-0.5 font-mono text-[10.5px] tracking-[0.08em]',
+        DECISION_STYLE[decision],
+      )}
+    >
       {decision}
     </span>
   )
@@ -80,10 +98,14 @@ const ACTION_STYLE: Record<MaskAction, string> = {
   DENY: 'text-denied ring-denied/30 bg-denied/8',
 }
 
-
 export function ActionTag({ action, detail }: { action: MaskAction; detail?: string }) {
   return (
-    <span className={cx('inline-flex items-baseline gap-1.5 rounded-md px-2 py-0.5 text-[12px] ring-1 ring-inset', ACTION_STYLE[action])}>
+    <span
+      className={cx(
+        'inline-flex items-baseline gap-1.5 rounded-md px-2 py-0.5 text-[12px] ring-1 ring-inset',
+        ACTION_STYLE[action],
+      )}
+    >
       <span className="font-medium">{ACTION_TEXT[action]}</span>
       {detail && <span className="text-ink-3">{detail}</span>}
     </span>
@@ -91,10 +113,24 @@ export function ActionTag({ action, detail }: { action: MaskAction; detail?: str
 }
 
 export function Segmented<T extends string>({
-  options, value, onChange, label, id,
-}: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; label: string; id: string }) {
+  options,
+  value,
+  onChange,
+  label,
+  id,
+}: {
+  options: { value: T; label: string }[]
+  value: T
+  onChange: (v: T) => void
+  label: string
+  id: string
+}) {
   return (
-    <div role="radiogroup" aria-label={label} className="relative inline-flex flex-wrap gap-1 rounded-xl bg-sink/25 p-1 ring-1 ring-fg/8 ring-inset">
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="relative inline-flex flex-wrap gap-1 rounded-xl bg-sink/25 p-1 ring-1 ring-fg/8 ring-inset"
+    >
       {options.map((o) => {
         const active = o.value === value
         return (
@@ -134,8 +170,18 @@ export function SourceTag({ text, synthetic = false }: { text: string; synthetic
 }
 
 /** Plain SQL editor. Ctrl/Cmd+Enter runs. The query text is the user's own input; the server never echoes it back. */
-export function SqlEditor({ value, onChange, onRun, label, rows = 6 }: {
-  value: string; onChange: (v: string) => void; onRun: () => void; label: string; rows?: number
+export function SqlEditor({
+  value,
+  onChange,
+  onRun,
+  label,
+  rows = 6,
+}: {
+  value: string
+  onChange: (v: string) => void
+  onRun: () => void
+  label: string
+  rows?: number
 }) {
   return (
     <textarea
@@ -145,7 +191,10 @@ export function SqlEditor({ value, onChange, onRun, label, rows = 6 }: {
       spellCheck={false}
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onRun() }
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault()
+          onRun()
+        }
       }}
       className="block w-full resize-y bg-sink/20 px-5 py-4 font-mono text-[13px] leading-6 text-ink-1 outline-none placeholder:text-ink-3 focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-inset"
     />
@@ -157,7 +206,11 @@ export function Loading({ rows = 4, label = 'Loading' }: { rows?: number; label?
   return (
     <div role="status" aria-label={label} className="space-y-3 px-5 py-5">
       {Array.from({ length: rows }, (_, i) => (
-        <span key={i} className="skeleton block h-3 rounded-full" style={{ width: `${92 - i * 11}%`, animationDelay: `${i * 90}ms` }} />
+        <span
+          key={i}
+          className="skeleton block h-3 rounded-full"
+          style={{ width: `${92 - i * 11}%`, animationDelay: `${i * 90}ms` }}
+        />
       ))}
     </div>
   )
@@ -181,8 +234,18 @@ export const FIELD =
   'rounded-lg bg-sink/25 px-2.5 py-1.5 text-[13px] text-ink-1 ring-1 ring-fg/10 ring-inset outline-none transition focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50'
 
 /** A pressed/unpressed chip, used for label and table toggles. */
-export function Toggle({ pressed, onChange, children, disabled, className }: {
-  pressed: boolean; onChange: (v: boolean) => void; children: ReactNode; disabled?: boolean; className?: string
+export function Toggle({
+  pressed,
+  onChange,
+  children,
+  disabled,
+  className,
+}: {
+  pressed: boolean
+  onChange: (v: boolean) => void
+  children: ReactNode
+  disabled?: boolean
+  className?: string
 }) {
   return (
     <button
@@ -201,7 +264,11 @@ export function Toggle({ pressed, onChange, children, disabled, className }: {
   )
 }
 
-export function Button({ variant = 'primary', className, ...rest }: ComponentPropsWithoutRef<'button'> & { variant?: 'primary' | 'ghost' }) {
+export function Button({
+  variant = 'primary',
+  className,
+  ...rest
+}: ComponentPropsWithoutRef<'button'> & { variant?: 'primary' | 'ghost' }) {
   return (
     <button
       className={cx(
@@ -217,24 +284,55 @@ export function Button({ variant = 'primary', className, ...rest }: ComponentPro
 }
 
 const SQL_KEYWORDS = new Set(
-  'SELECT FROM WHERE JOIN USING ON AND OR NOT LIMIT ORDER BY GROUP HAVING AS DESC ASC COUNT SUM AVG MIN MAX LIKE IN IS NULL UNION UPDATE SET DROP TABLE'.split(' '),
+  'SELECT FROM WHERE JOIN USING ON AND OR NOT LIMIT ORDER BY GROUP HAVING AS DESC ASC COUNT SUM AVG MIN MAX LIKE IN IS NULL UNION UPDATE SET DROP TABLE'.split(
+    ' ',
+  ),
 )
 
 /** Lightweight SQL highlighter for display. The console's real editor arrives with CodeMirror in phase 4. */
-export function SqlBlock({ sql, numbered = false, className }: { sql: string; numbered?: boolean; className?: string }) {
+export function SqlBlock({
+  sql,
+  numbered = false,
+  className,
+}: {
+  sql: string
+  numbered?: boolean
+  className?: string
+}) {
   const lines = sql.split('\n')
   return (
     <pre className={cx('overflow-x-auto font-mono text-[13px] leading-6', className)}>
       <code>
         {lines.map((line, li) => (
           <span key={li} className="block">
-            {numbered && <span className="mr-4 inline-block w-5 text-right text-ink-3 select-none">{li + 1}</span>}
+            {numbered && (
+              <span className="mr-4 inline-block w-5 text-right text-ink-3 select-none">{li + 1}</span>
+            )}
             {line.split(/('[^']*'|\b\w+\b)/).map((tok, i) => {
               if (!tok) return null
-              if (tok.startsWith("'")) return <span key={i} className="text-fin">{tok}</span>
-              if (/^\d+$/.test(tok)) return <span key={i} className="text-review">{tok}</span>
-              if (SQL_KEYWORDS.has(tok.toUpperCase())) return <span key={i} className="text-accent/90">{tok}</span>
-              return <span key={i} className="text-ink-1">{tok}</span>
+              if (tok.startsWith("'"))
+                return (
+                  <span key={i} className="text-fin">
+                    {tok}
+                  </span>
+                )
+              if (/^\d+$/.test(tok))
+                return (
+                  <span key={i} className="text-review">
+                    {tok}
+                  </span>
+                )
+              if (SQL_KEYWORDS.has(tok.toUpperCase()))
+                return (
+                  <span key={i} className="text-accent/90">
+                    {tok}
+                  </span>
+                )
+              return (
+                <span key={i} className="text-ink-1">
+                  {tok}
+                </span>
+              )
             })}
           </span>
         ))}
@@ -243,10 +341,22 @@ export function SqlBlock({ sql, numbered = false, className }: { sql: string; nu
   )
 }
 
-export function EmptyState({ icon, title, body, action }: { icon: ReactNode; title: string; body: string; action?: ReactNode }) {
+export function EmptyState({
+  icon,
+  title,
+  body,
+  action,
+}: {
+  icon: ReactNode
+  title: string
+  body: string
+  action?: ReactNode
+}) {
   return (
     <div className="flex flex-col items-start gap-4 px-6 py-14 md:px-10">
-      <span className="grid h-11 w-11 place-items-center rounded-xl text-ink-2 ring-1 ring-fg/10 ring-inset">{icon}</span>
+      <span className="grid h-11 w-11 place-items-center rounded-xl text-ink-2 ring-1 ring-fg/10 ring-inset">
+        {icon}
+      </span>
       <div>
         <h2 className="font-display text-[28px] leading-tight text-ink-1">{title}</h2>
         <p className="mt-2 max-w-[56ch] text-[14px] leading-relaxed text-ink-2">{body}</p>
@@ -255,4 +365,3 @@ export function EmptyState({ icon, title, body, action }: { icon: ReactNode; tit
     </div>
   )
 }
-

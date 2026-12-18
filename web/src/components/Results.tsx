@@ -5,22 +5,46 @@ import { MaskedValue } from './MaskedValue'
 import { ActionTag, Button, DecisionBadge, LabelChip, SqlBlock } from './ui'
 
 /** Exactly the rows the gateway released. Masked cells are drawn from the server string only. */
-export function ResultTable({ result, animateKey, wide = false }: { result: MaskingResult; animateKey?: string; wide?: boolean }) {
+export function ResultTable({
+  result,
+  animateKey,
+  wide = false,
+}: {
+  result: MaskingResult
+  animateKey?: string
+  wide?: boolean
+}) {
   const masked = result.columns.filter((c) => c.action !== 'FULL').length
   return (
     <div className="overflow-x-auto">
       {result.rows.length === 0 ? (
         <p className="px-5 py-8 text-[13px] text-ink-3">
-          No rows{result.suppressed_groups ? `: ${result.suppressed_groups} group${result.suppressed_groups > 1 ? 's were' : ' was'} too small to release` : ''}.
+          No rows
+          {result.suppressed_groups
+            ? `: ${result.suppressed_groups} group${result.suppressed_groups > 1 ? 's were' : ' was'} too small to release`
+            : ''}
+          .
         </p>
       ) : (
-        <table className={wide ? 'w-full min-w-[760px] border-collapse text-left' : 'w-full min-w-[560px] border-collapse text-left'}>
+        <table
+          className={
+            wide
+              ? 'w-full min-w-[760px] border-collapse text-left'
+              : 'w-full min-w-[560px] border-collapse text-left'
+          }
+        >
           <thead>
             <tr>
               {result.columns.map((c, i) => (
                 <th key={i} scope="col" className="px-5 py-3 align-bottom font-normal">
                   <span className="block font-mono text-[12px] text-ink-2">{c.name}</span>
-                  {c.labels.length > 0 && <span className="mt-1.5 flex gap-1">{c.labels.map((l) => <LabelChip key={l} label={l} />)}</span>}
+                  {c.labels.length > 0 && (
+                    <span className="mt-1.5 flex gap-1">
+                      {c.labels.map((l) => (
+                        <LabelChip key={l} label={l} />
+                      ))}
+                    </span>
+                  )}
                 </th>
               ))}
             </tr>
@@ -31,7 +55,12 @@ export function ResultTable({ result, animateKey, wide = false }: { result: Mask
                 {row.map((cell, ci) => {
                   const c = result.columns[ci]
                   return (
-                    <td key={ci} className={c.action === 'SCRUB' ? 'min-w-[320px] px-5 py-3 leading-relaxed' : 'px-5 py-3'}>
+                    <td
+                      key={ci}
+                      className={
+                        c.action === 'SCRUB' ? 'min-w-[320px] px-5 py-3 leading-relaxed' : 'px-5 py-3'
+                      }
+                    >
                       <MaskedValue
                         value={cell}
                         action={c.action}
@@ -48,9 +77,12 @@ export function ResultTable({ result, animateKey, wide = false }: { result: Mask
         </table>
       )}
       <p className="border-t hairline px-5 py-3 text-[12px] text-ink-3">
-        {result.row_count} row{result.row_count === 1 ? '' : 's'} in {Math.round(result.elapsed_ms)} ms. {masked} of {result.columns.length} columns masked.
+        {result.row_count} row{result.row_count === 1 ? '' : 's'} in {Math.round(result.elapsed_ms)} ms.{' '}
+        {masked} of {result.columns.length} columns masked.
         {result.truncated && ' Truncated at the role’s row limit.'}
-        {result.suppressed_groups > 0 && result.rows.length > 0 && ` ${result.suppressed_groups} small groups suppressed.`}
+        {result.suppressed_groups > 0 &&
+          result.rows.length > 0 &&
+          ` ${result.suppressed_groups} small groups suppressed.`}
       </p>
     </div>
   )
@@ -72,16 +104,23 @@ export function DeniedPanel({ error }: { error: ApiError }) {
         </span>
         <div className="min-w-0">
           <p className="font-mono text-[12px] tracking-[0.08em] text-denied">
-            {decisionOf(error)} {error.reason_code}{error.column && <span className="text-ink-3"> · {error.column}</span>}
+            {decisionOf(error)} {error.reason_code}
+            {error.column && <span className="text-ink-3"> · {error.column}</span>}
           </p>
-          <p className="mt-2 max-w-[58ch] font-display text-[22px] leading-snug text-ink-1">{reasonText(error)}</p>
+          <p className="mt-2 max-w-[58ch] font-display text-[22px] leading-snug text-ink-1">
+            {reasonText(error)}
+          </p>
         </div>
       </div>
       {hint && (
         <div className="mt-7 rounded-2xl bg-sink/25 ring-1 ring-fg/8 ring-inset">
           <div className="flex items-center justify-between border-b hairline px-4 py-2.5">
             <span className="text-[12px] text-ink-3">A query this role can run</span>
-            <Button variant="ghost" className="px-2.5 py-1 text-[12px]" onClick={() => void navigator.clipboard?.writeText(hint)}>
+            <Button
+              variant="ghost"
+              className="px-2.5 py-1 text-[12px]"
+              onClick={() => void navigator.clipboard?.writeText(hint)}
+            >
               <CopyIcon size={14} /> Copy
             </Button>
           </div>
@@ -124,7 +163,9 @@ export function AuditReceipt({ result }: { result: MaskingResult | ApiError }) {
         <dt className="text-ink-3">Event</dt>
         <dd className="font-mono text-ink-1">{seq ? `#${seq}` : 'not recorded'}</dd>
         <dt className="text-ink-3">Decision</dt>
-        <dd><DecisionBadge decision={decisionOf(result)} /></dd>
+        <dd>
+          <DecisionBadge decision={decisionOf(result)} />
+        </dd>
         {'audit_hash' in result && (
           <>
             <dt className="text-ink-3">Chain hash</dt>
@@ -132,7 +173,9 @@ export function AuditReceipt({ result }: { result: MaskingResult | ApiError }) {
           </>
         )}
       </dl>
-      <p className="mt-3 text-[12px] leading-relaxed text-ink-3">Stored without values: the log keeps the query shape and the rules applied.</p>
+      <p className="mt-3 text-[12px] leading-relaxed text-ink-3">
+        Stored without values: the log keeps the query shape and the rules applied.
+      </p>
     </div>
   )
 }

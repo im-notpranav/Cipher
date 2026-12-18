@@ -2,7 +2,14 @@ import type { ReactNode } from 'react'
 import { CheckCircleIcon, LockSimpleIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import { motion, useReducedMotion } from 'motion/react'
 import { DecisionBadge, ErrorNote, Glass, Loading, PageHeader, PanelTitle, SourceTag } from '../components/ui'
-import { api, reasonText, type AuditEvent, type ClassificationRecord, type Connection, type Overview as OverviewData } from '../lib/api'
+import {
+  api,
+  reasonText,
+  type AuditEvent,
+  type ClassificationRecord,
+  type Connection,
+  type Overview as OverviewData,
+} from '../lib/api'
 import { ENGINE_NAME } from '../lib/roles'
 import { useLoad, useSession } from '../lib/session'
 
@@ -17,26 +24,42 @@ export function Overview({ connection }: { connection?: Connection }) {
     <>
       <PageHeader
         kicker="Overview"
-        title={<>Nothing leaves <em>unmasked</em>.</>}
+        title={
+          <>
+            Security <em>overview</em>
+          </>
+        }
         deck="What discovery found in the bank database, what employees asked for today, and what the gateway refused."
         aside={<SourceTag text="Live, from the audit log" />}
       />
 
       <Glass className="mb-6 grid grid-cols-2 lg:grid-cols-4">
         {overview.error ? (
-          <div className="col-span-full"><ErrorNote code={overview.error.error.reason_code} text={reasonText(overview.error.error)} /></div>
+          <div className="col-span-full">
+            <ErrorNote code={overview.error.error.reason_code} text={reasonText(overview.error.error)} />
+          </div>
         ) : !o ? (
-          <div className="col-span-full"><Loading rows={2} /></div>
+          <div className="col-span-full">
+            <Loading rows={2} />
+          </div>
         ) : (
           <>
             <Stat label="Sensitive columns" value={n(o.sensitive)} suffix={`of ${o.columns_scanned}`}>
-              <span className="text-pii">{o.pii_high} PII high</span>, <span className="text-fin">{o.financial} financial</span>, <span className="text-review">{o.needs_review} to review</span>
+              <span className="text-pii">{o.pii_high} PII high</span>,{' '}
+              <span className="text-fin">{o.financial} financial</span>,{' '}
+              <span className="text-review">{o.needs_review} to review</span>
             </Stat>
-            <Stat label="Queries today" value={n(o.queries_today)}>Queries and role comparisons, both engines</Stat>
+            <Stat label="Queries today" value={n(o.queries_today)}>
+              Queries and role comparisons, both engines
+            </Stat>
             <Stat label="Returned masked" value={n(o.masked_today)}>
-              {o.queries_today ? `${Math.round((o.masked_today / o.queries_today) * 1000) / 10}% had a column masked` : 'No queries yet today'}
+              {o.queries_today
+                ? `${Math.round((o.masked_today / o.queries_today) * 1000) / 10}% had a column masked`
+                : 'No queries yet today'}
             </Stat>
-            <Stat label="Denied" value={n(o.denied_today)} tone="denied">Writes, unapproved tables, unreviewed columns</Stat>
+            <Stat label="Denied" value={n(o.denied_today)} tone="denied">
+              Writes, unapproved tables, unreviewed columns
+            </Stat>
           </>
         )}
       </Glass>
@@ -49,19 +72,49 @@ export function Overview({ connection }: { connection?: Connection }) {
 
         <Glass className="overflow-hidden lg:col-span-4">
           <PanelTitle>Source integrity</PanelTitle>
-          {o ? <Integrity ok={o.integrity_ok} chainOk={o.chain_ok} detailed={can('VIEW_INTEGRITY')} /> : <Loading rows={3} />}
+          {o ? (
+            <Integrity ok={o.integrity_ok} chainOk={o.chain_ok} detailed={can('VIEW_INTEGRITY')} />
+          ) : (
+            <Loading rows={3} />
+          )}
         </Glass>
 
         <Glass className="overflow-hidden lg:col-span-7">
-          <PanelTitle aside={connection && <span className="text-[12px] text-ink-3">{ENGINE_NAME[connection.engine]}</span>}>Discovery coverage</PanelTitle>
-          {can('REVIEW_CLASSIFICATION') || can('EDIT_POLICIES')
-            ? connection ? <Coverage connection={connection.id} /> : <Loading rows={6} />
-            : <Locked>Column classifications are visible to the KYC officer and the security admin.</Locked>}
+          <PanelTitle
+            aside={
+              connection && <span className="text-[12px] text-ink-3">{ENGINE_NAME[connection.engine]}</span>
+            }
+          >
+            Discovery coverage
+          </PanelTitle>
+          {can('REVIEW_CLASSIFICATION') || can('EDIT_POLICIES') ? (
+            connection ? (
+              <Coverage connection={connection.id} />
+            ) : (
+              <Loading rows={6} />
+            )
+          ) : (
+            <Locked>Column classifications are visible to the KYC officer and the security admin.</Locked>
+          )}
         </Glass>
 
         <Glass className="overflow-hidden lg:col-span-5">
-          <PanelTitle aside={o && <span className="text-[12px] text-ink-3">{o.chain_ok ? 'Chain verified' : 'Chain broken'}</span>}>Latest audit events</PanelTitle>
-          {can('VIEW_AUDIT') ? <RecentEvents /> : <Locked>The audit log is visible to auditors and the security admin.</Locked>}
+          <PanelTitle
+            aside={
+              o && (
+                <span className="text-[12px] text-ink-3">
+                  {o.chain_ok ? 'Chain verified' : 'Chain broken'}
+                </span>
+              )
+            }
+          >
+            Latest audit events
+          </PanelTitle>
+          {can('VIEW_AUDIT') ? (
+            <RecentEvents />
+          ) : (
+            <Locked>The audit log is visible to auditors and the security admin.</Locked>
+          )}
         </Glass>
       </div>
     </>
@@ -83,14 +136,18 @@ function Integrity({ ok, chainOk, detailed }: { ok: boolean; chainOk: boolean; d
     <div className="px-5 py-5">
       <div className="flex items-center gap-3">
         <Icon size={28} weight="fill" className={ok ? 'text-allowed' : 'text-denied'} />
-        <p className="font-display text-[26px] leading-tight text-ink-1">{ok ? 'Unchanged since baseline' : 'Differs from baseline'}</p>
+        <p className="font-display text-[26px] leading-tight text-ink-1">
+          {ok ? 'Unchanged since baseline' : 'Differs from baseline'}
+        </p>
       </div>
       {report.data && (
         <dl className="mt-5 space-y-3 text-[12.5px]">
           {report.data.connections.map((c) => (
             <div key={c.id} className="flex items-center justify-between gap-3 border-t hairline pt-3">
               <dt className="text-ink-2">{ENGINE_NAME[c.engine] ?? c.engine}</dt>
-              <dd className="truncate font-mono text-ink-1" title={c.digest}>{c.digest.slice(0, 16)}</dd>
+              <dd className="truncate font-mono text-ink-1" title={c.digest}>
+                {c.digest.slice(0, 16)}
+              </dd>
             </div>
           ))}
         </dl>
@@ -98,10 +155,12 @@ function Integrity({ ok, chainOk, detailed }: { ok: boolean; chainOk: boolean; d
       <p className="mt-4 text-[12px] leading-relaxed text-ink-3">
         {report.data
           ? report.data.connections.length > 1
-            ? report.data.cross_engine_match ? 'Both engines hold the same data: their fingerprints match.' : 'The engines hold different data.'
+            ? report.data.cross_engine_match
+              ? 'Both engines hold the same data: their fingerprints match.'
+              : 'The engines hold different data.'
             : 'One engine connected. Start PostgreSQL to compare across engines.'
-          : 'Schema, row counts and content fingerprints are compared with the recorded baseline.'}
-        {' '}Audit chain {chainOk ? 'verifies' : 'does not verify'}.
+          : 'Schema, row counts and content fingerprints are compared with the recorded baseline.'}{' '}
+        Audit chain {chainOk ? 'verifies' : 'does not verify'}.
       </p>
     </div>
   )
@@ -117,19 +176,27 @@ function Coverage({ connection }: { connection: string }) {
     <ul className="px-5 py-2">
       {[...tables].map(([table, cols]) => {
         const pii = cols.filter((c) => c.labels.includes('PII_HIGH')).length
-        const fin = cols.filter((c) => c.labels.includes('FINANCIAL_CONFIDENTIAL') && !c.labels.includes('PII_HIGH')).length
+        const fin = cols.filter(
+          (c) => c.labels.includes('FINANCIAL_CONFIDENTIAL') && !c.labels.includes('PII_HIGH'),
+        ).length
         const review = cols.filter((c) => c.status === 'NEEDS_REVIEW').length
         const clean = Math.max(0, cols.length - pii - fin - review)
         return (
           <li key={table} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-4 py-2.5">
             <span className="truncate font-mono text-[12.5px] text-ink-1">{table}</span>
-            <span className="flex h-2 gap-[3px]" role="img" aria-label={`${pii} PII high, ${fin} financial, ${review} to review, ${clean} not sensitive`}>
+            <span
+              className="flex h-2 gap-[3px]"
+              role="img"
+              aria-label={`${pii} PII high, ${fin} financial, ${review} to review, ${clean} not sensitive`}
+            >
               <Seg n={pii} total={cols.length} cls="bg-pii" />
               <Seg n={fin} total={cols.length} cls="bg-fin" />
               <Seg n={review} total={cols.length} cls="bg-review/70" />
               <Seg n={clean} total={cols.length} cls="bg-fg/10" />
             </span>
-            <span className="w-14 text-right font-mono text-[12px] text-ink-3 tabular">{pii + fin}/{cols.length}</span>
+            <span className="w-14 text-right font-mono text-[12px] text-ink-3 tabular">
+              {pii + fin}/{cols.length}
+            </span>
           </li>
         )
       })}
@@ -138,8 +205,14 @@ function Coverage({ connection }: { connection: string }) {
 }
 
 const ACTION_TEXT: Record<string, string> = {
-  QUERY: 'Query', COMPARE: 'Role comparison', LOGIN: 'Signed in', LOGIN_FAILED: 'Failed sign-in', SCAN: 'Discovery scan',
-  CLASSIFICATION_REVIEW: 'Classification reviewed', POLICY_CHANGE: 'Policy changed', INTEGRITY_CHECK: 'Integrity check',
+  QUERY: 'Query',
+  COMPARE: 'Role comparison',
+  LOGIN: 'Signed in',
+  LOGIN_FAILED: 'Failed sign-in',
+  SCAN: 'Discovery scan',
+  CLASSIFICATION_REVIEW: 'Classification reviewed',
+  POLICY_CHANGE: 'Policy changed',
+  INTEGRITY_CHECK: 'Integrity check',
 }
 
 function summary(e: AuditEvent): string {
@@ -154,17 +227,22 @@ function summary(e: AuditEvent): string {
 
 function RecentEvents() {
   const events = useLoad('audit:6', () => api.audit(6))
-  if (events.error) return <ErrorNote code={events.error.error.reason_code} text={reasonText(events.error.error)} />
+  if (events.error)
+    return <ErrorNote code={events.error.error.reason_code} text={reasonText(events.error.error)} />
   if (!events.data) return <Loading rows={6} />
   if (!events.data.length) return <p className="px-5 py-6 text-[13px] text-ink-3">No events yet.</p>
   return (
     <ol className="divide-y divide-fg/6">
       {events.data.map((e) => (
         <li key={e.seq} className="grid grid-cols-[auto_1fr_auto] items-start gap-x-4 px-5 py-3">
-          <span className="pt-0.5 font-mono text-[11.5px] text-ink-3">{new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+          <span className="pt-0.5 font-mono text-[11.5px] text-ink-3">
+            {new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          </span>
           <div className="min-w-0">
             <p className="line-clamp-2 text-[13px] text-ink-1">{summary(e)}</p>
-            <p className="mt-0.5 text-[12px] text-ink-3">{e.actor_id}, {e.role.replace('_', ' ')} · #{e.seq}</p>
+            <p className="mt-0.5 text-[12px] text-ink-3">
+              {e.actor_id}, {e.role.replace('_', ' ')} · #{e.seq}
+            </p>
           </div>
           <DecisionBadge decision={e.decision} />
         </li>
@@ -173,12 +251,28 @@ function RecentEvents() {
   )
 }
 
-function Stat({ label, value, suffix, tone, children }: { label: string; value: string; suffix?: string; tone?: 'denied'; children: ReactNode }) {
+function Stat({
+  label,
+  value,
+  suffix,
+  tone,
+  children,
+}: {
+  label: string
+  value: string
+  suffix?: string
+  tone?: 'denied'
+  children: ReactNode
+}) {
   return (
     <div className="border-fg/8 px-5 py-5 not-first:border-l max-lg:nth-3:border-l-0 max-lg:nth-[n+3]:border-t md:px-6 md:py-6">
       <p className="text-[12.5px] text-ink-2">{label}</p>
       <p className="mt-2 flex items-baseline gap-2">
-        <span className={`font-display text-[44px] leading-none tracking-[-0.02em] tabular md:text-[56px] ${tone === 'denied' ? 'text-denied' : 'text-ink-1'}`}>{value}</span>
+        <span
+          className={`font-display text-[44px] leading-none tracking-[-0.02em] tabular md:text-[56px] ${tone === 'denied' ? 'text-denied' : 'text-ink-1'}`}
+        >
+          {value}
+        </span>
         {suffix && <span className="text-[13px] text-ink-3">{suffix}</span>}
       </p>
       <p className="mt-3 text-[12px] leading-relaxed text-ink-3">{children}</p>
@@ -214,7 +308,11 @@ function ActivityChart({ activity }: { activity: OverviewData['activity'] }) {
   const total = activity.reduce((s, a) => s + a.allowed + a.masked + a.denied, 0)
   return (
     <div className="px-5 pt-6 pb-4">
-      <div role="img" aria-label={`${total} queries so far today.`} className="flex h-[200px] items-end gap-[5px] border-b hairline">
+      <div
+        role="img"
+        aria-label={`${total} queries so far today.`}
+        className="flex h-[200px] items-end gap-[5px] border-b hairline"
+      >
         {activity.map((a, i) => {
           const sum = a.allowed + a.masked + a.denied
           return (
@@ -235,7 +333,11 @@ function ActivityChart({ activity }: { activity: OverviewData['activity'] }) {
         })}
       </div>
       <div className="mt-2 flex justify-between font-mono text-[11px] text-ink-3">
-        <span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:00</span>
+        <span>00:00</span>
+        <span>06:00</span>
+        <span>12:00</span>
+        <span>18:00</span>
+        <span>23:00</span>
       </div>
     </div>
   )

@@ -12,7 +12,6 @@ dependencies = [
   "sqlglot>=25.0",
   "fastapi>=0.115",
   "uvicorn[standard]>=0.32",
-  "sqlalchemy>=2.0",
   "psycopg[binary]>=3.2",
   "argon2-cffi>=23.1",
   "typer>=0.12",
@@ -22,7 +21,8 @@ dependencies = [
 dev = [
   "pytest>=8.3",
   "faker>=30.0",
-  "httpx>=0.27",
+  "httpx2>=2.18",
+  "ruff==0.17.8",
 ]
 
 [project.scripts]
@@ -30,6 +30,9 @@ cipher = "cipher.cli.main:app"
 
 [tool.setuptools.packages.find]
 include = ["cipher*"]
+
+[tool.setuptools.package-data]
+"cipher.api" = ["migrations/*.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

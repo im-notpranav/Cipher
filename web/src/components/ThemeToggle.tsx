@@ -3,7 +3,7 @@ import { MoonIcon, SunIcon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { flushSync } from 'react-dom'
 
-export type Theme = 'dark' | 'light'
+type Theme = 'dark' | 'light'
 
 const KEY = 'cipher-theme'
 /** Browser chrome colour per theme: --color-abyss in index.css. */
@@ -11,7 +11,7 @@ const CHROME: Record<Theme, string> = { dark: '#05080d', light: '#edf2f6' }
 /** Matches the .theme-fading transition in index.css. */
 const FADE_MS = 320
 
-export const readTheme = (): Theme => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark')
+const readTheme = (): Theme => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark')
 
 /** Set the theme on <html> and the browser chrome. index.html applies the saved one before first paint. */
 const paint = (t: Theme) => {
@@ -20,7 +20,11 @@ const paint = (t: Theme) => {
 }
 
 const save = (t: Theme) => {
-  try { localStorage.setItem(KEY, t) } catch { /* private mode: theme lasts for this page only */ }
+  try {
+    localStorage.setItem(KEY, t)
+  } catch {
+    /* private mode: theme lasts for this page only */
+  }
 }
 
 let running: ViewTransition | null = null
@@ -49,9 +53,17 @@ export function ThemeToggle() {
 
   const toggle = (e: MouseEvent<HTMLButtonElement>) => {
     const html = document.documentElement
-    const swap = () => flushSync(() => { paint(next); setTheme(next) })
+    const swap = () =>
+      flushSync(() => {
+        paint(next)
+        setTheme(next)
+      })
     save(next)
 
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      swap()
+      return
+    }
     if (!document.startViewTransition) {
       html.classList.add('theme-fading')
       swap()
@@ -64,12 +76,20 @@ export function ThemeToggle() {
     const y = r.top + r.height / 2
     html.style.setProperty('--vt-x', `${x}px`)
     html.style.setProperty('--vt-y', `${y}px`)
-    html.style.setProperty('--vt-r', `${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))}px`)
+    html.style.setProperty(
+      '--vt-r',
+      `${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))}px`,
+    )
     html.classList.add('theme-swapping')
     const vt = document.startViewTransition(swap)
     running = vt
     // A second click mid-reveal starts a new transition; only the latest one clears the class.
-    const done = () => { if (running === vt) { running = null; html.classList.remove('theme-swapping') } }
+    const done = () => {
+      if (running === vt) {
+        running = null
+        html.classList.remove('theme-swapping')
+      }
+    }
     vt.finished.then(done, done)
     // A skipped transition rejects `ready`; the theme still changed, so there is nothing to report.
     vt.ready.catch(() => {})

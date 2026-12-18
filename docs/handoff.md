@@ -338,3 +338,37 @@ leaves `customers.segment` and `transactions.status` in NEEDS_REVIEW.
 connected, because every call recomputes integrity on both engines. The Overview screen shows
 skeletons for that long. Caching the integrity result until the next check, or computing
 `integrity_ok` from the last stored check, would make it instant.
+
+## Saffron Bank dataset integrated on 2026-12-18 (Claude Code, branch claude/saffron-data)
+
+The user asked Claude Code to integrate the organisers' pack and approved crossing into Codex's
+folders and changing `cipher/contracts/` for it. Codex: please review these changes.
+
+- Data: `data/load_saffron.py --pack <zip or folder>` installs `data/saffron_bank.sqlite`
+  (git-ignored, 9 tables, 129,260 rows, row counts checked). It becomes the default
+  `CIPHER_SQLITE_PATH` in `cipher/api`, `cipher/audit` and `cipher/cli` when present. Tests that
+  need the stand-in still set the path explicitly. The connection id stays `bank-sqlite`.
+- Contracts 1.2.0: new `PiiType.SSN` for the NRI customers' US SSNs. Regression test in
+  `tests/contracts/test_contracts.py`.
+- Discovery 1.2.0 (`cipher/discovery/`): new SSN detector; phone detector accepts `+91 90000 12345`,
+  `+91-99999-12345`, a leading 0 and US `+1 (AAA) 555-01NN`; name hints for Saffron columns
+  (`cust_nm`, `pita_nm`, `name_on_card`, `mob_no`, `curr_bal`, `bal_after`, `od_limit_inr`, `us_zip`);
+  `acct` and `nominee` no longer match `acct_type` and `nominee_rel`; `*_id`, `*_ref`, `rrn`, `utr`
+  hint `OTHER_ID`, and long digit references whose Luhn or Verhoeff checks mostly fail stay
+  unlabelled; a minority of checksum-valid card numbers in an id column is labelled and sent to
+  review (`transactions.ref_no`); branch contact details are unlabelled; event timestamps and
+  rate/risk columns no longer need review. `tests/discovery/test_saffron.py` scores 100% precision
+  and recall for both labels against `tests/ground_truth_saffron.csv`. The stand-in still scores 100%.
+- Adapters: `sample()` in SQLite and PostgreSQL now takes every k-th non-null value across the whole
+  table instead of the first rows. The Saffron tables put a different format further down
+  (`ref_no`, `counterparty`), which head sampling missed. `tests/attacks/test_attacks.py`
+  `test_scalars_and_truncation` used `sample()` to read the first ten rows; it now reads them with
+  `execute()`. The assertion is unchanged. The PostgreSQL query was not run against a live server.
+- Policies (`cipher/api/seed_policies.py`): `kyc_records`, `international_customers` and
+  `loan_applications` are now allowed tables; Saffron ticket columns get the same SCRUB/REDACT rules
+  as `description`; auditor sees `accounts.curr_bal`; KYC officer sees `SSN`. Existing app databases
+  keep their stored policies; start with a fresh `CIPHER_APP_DB` to pick these up.
+- Demo: the ten queries in `docs/role-queries.md`, `web/src/components/signInQueries.ts` and the
+  Console/Compare presets now use Saffron columns. `tests/api/test_saffron_demo.py` runs all ten.
+  `docs/cipher.postman_collection.json` examples use `mob_no`.
+- Not covered: names inside free text (`ticket_text`, `kyc_meta.father_name`) are still not scrubbed.

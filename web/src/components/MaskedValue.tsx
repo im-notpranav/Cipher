@@ -103,7 +103,17 @@ export function MaskedValue({ value, action, width = 10, animateKey, delay = 0, 
   )
 }
 
-function FinalValue({ value, action, width, currency }: { value: Cell; action: MaskAction; width: number; currency: boolean }) {
+function FinalValue({
+  value,
+  action,
+  width,
+  currency,
+}: {
+  value: Cell
+  action: MaskAction
+  width: number
+  currency: boolean
+}) {
   if (value === null) return <span className="text-ink-3">null</span>
 
   if (action === 'REDACT') {
@@ -117,7 +127,10 @@ function FinalValue({ value, action, width, currency }: { value: Cell; action: M
 
   if (action === 'HASH') {
     return (
-      <span title="Keyed pseudonym: stable per customer, not reversible" className="text-ink-2 underline decoration-dotted decoration-ink-3 underline-offset-4">
+      <span
+        title="Keyed pseudonym: stable per customer, not reversible"
+        className="text-ink-2 underline decoration-dotted decoration-ink-3 underline-offset-4"
+      >
         {String(value)}
       </span>
     )
@@ -129,7 +142,10 @@ function FinalValue({ value, action, width, currency }: { value: Cell; action: M
       <span className="whitespace-normal font-sans text-ink-1">
         {parts.map((part, i) =>
           i % 2 === 1 ? (
-            <span key={i} className="mx-0.5 inline-flex items-center rounded-md bg-pii/12 px-1.5 py-px font-mono text-[11px] tracking-wide text-pii ring-1 ring-pii/25 ring-inset">
+            <span
+              key={i}
+              className="mx-0.5 inline-flex items-center rounded-md bg-pii/12 px-1.5 py-px font-mono text-[11px] tracking-wide text-pii ring-1 ring-pii/25 ring-inset"
+            >
               {part}
             </span>
           ) : (
@@ -150,12 +166,19 @@ function FinalValue({ value, action, width, currency }: { value: Cell; action: M
     }
     const hidden = runs.filter((r) => r.masked).reduce((n, r) => n + r.text.length, 0)
     return (
-      <span aria-label={`${runs.filter((r) => !r.masked).map((r) => r.text).join(' ')}, ${hidden} characters hidden`}>
+      <span
+        aria-label={`${runs
+          .filter((r) => !r.masked)
+          .map((r) => r.text)
+          .join(' ')}, ${hidden} characters hidden`}
+      >
         {runs.map((r, i) =>
           r.masked ? (
             <span key={i} aria-hidden className="mask-bar" style={{ width: `${r.text.length}ch` }} />
           ) : (
-            <span key={i} aria-hidden className="text-ink-1">{r.text}</span>
+            <span key={i} aria-hidden className="text-ink-1">
+              {r.text}
+            </span>
           ),
         )}
       </span>

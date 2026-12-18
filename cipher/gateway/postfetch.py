@@ -1,12 +1,18 @@
 import hmac
 
-from cipher.contracts import Cell, MaskAction as A, RawResult, TextScrubber
+from cipher.contracts import Cell, RawResult, TextScrubber
+from cipher.contracts import MaskAction as A
+
 from .resolve import Plan
 
 
-def release(raw: RawResult, plan: Plan, key: bytes, scrubber: TextScrubber) -> tuple[list[tuple[Cell, ...]], int]:
+def release(
+    raw: RawResult, plan: Plan, key: bytes, scrubber: TextScrubber
+) -> tuple[list[tuple[Cell, ...]], int]:
     width = len(plan.columns)
-    if not width or len(raw.columns) != width + (1 + len(plan.counts) if plan.threshold else 0):
+    if not width or len(raw.columns) != width + (
+        1 + len(plan.counts) if plan.threshold else 0
+    ):
         raise ValueError("Unexpected result width")
     rows = []
     suppressed = 0
@@ -17,7 +23,9 @@ def release(raw: RawResult, plan: Plan, key: bytes, scrubber: TextScrubber) -> t
         cells = []
         for info, value in zip(plan.columns, row[:width], strict=True):
             if value is not None and info.action == A.HASH:
-                value = "tok_" + hmac.digest(key, str(value).encode(), "sha256").hex()[:16]
+                value = (
+                    "tok_" + hmac.digest(key, str(value).encode(), "sha256").hex()[:16]
+                )
             elif value is not None and info.action == A.SCRUB:
                 value = scrubber.scrub(str(value))
             cells.append(value)

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { useEffectEvent, useCallback, createContext, useContext, useEffect, useState } from 'react'
 import { ApiFailure, type Me, type Permission } from './api'
 
 /**
@@ -12,7 +12,7 @@ export interface Session {
   status: SessionStatus
   me: Me | null
   can: (p: Permission) => boolean
-  signIn: (username: string, password: string) => Promise<void>
+  signIn: (username: string, password: string, code?: string) => Promise<void>
   signOut: () => Promise<void>
   /**
    * Demo persona switch: end this session and sign in as another seeded user. The server still
@@ -42,31 +42,36 @@ const asFailure = (e: unknown) =>
  */
 export function useLoad<T>(key: string, run: () => Promise<T>, enabled = true) {
   const { expire } = useSession()
+  const execute = useEffectEvent(run)
   const [tick, setTick] = useState(0)
-  const [result, setResult] = useState<{ id: string; data?: T; error?: ApiFailure }>()
+  const [result, setResult] = useState<{ id: string; key: string; data?: T; error?: ApiFailure }>()
   const id = `${key}#${tick}`
 
   useEffect(() => {
     if (!enabled) return
     let live = true
-    run().then(
-      (data) => { if (live) setResult({ id, data }) },
+    execute().then(
+      (data) => {
+        if (live) setResult({ id, key, data })
+      },
       (error: unknown) => {
         if (!live) return
         const failure = asFailure(error)
         if (failure.status === 401) expire()
-        setResult({ id, error: failure })
+        setResult({ id, key, error: failure })
       },
     )
-    return () => { live = false }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, enabled, expire])
+    return () => {
+      live = false
+    }
+  }, [id, key, enabled, expire])
 
+  const reload = useCallback(() => setTick((t) => t + 1), [])
   const current = result?.id === id ? result : undefined
   return {
-    data: result?.data,
+    data: result?.key === key ? result.data : undefined,
     error: current?.error,
     loading: enabled && !current,
-    reload: () => setTick((t) => t + 1),
+    reload,
   }
 }

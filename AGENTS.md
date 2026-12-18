@@ -72,6 +72,7 @@ review with `codex exec`. Duet does not run on native Windows, so it is not used
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -e ".[dev]"
-.\.venv\Scripts\python data\generate.py            # builds data/bank.sqlite (stand-in dataset)
+.\.venv\Scripts\python data\generate.py            # builds data/bank.sqlite (stand-in dataset, used by tests)
+.\.venv\Scripts\python data\load_saffron.py --pack <B1_Smart_Data_Masking_PII.zip>  # organisers' Saffron Bank data
 .\.venv\Scripts\python -m pytest
 ```

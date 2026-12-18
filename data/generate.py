@@ -125,15 +125,26 @@ CREATE TABLE support_tickets (
 # ── identifier generators ─────────────────────────────────────────────────────
 
 _VERHOEFF_D = [
-    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 3, 4, 0, 6, 7, 8, 9, 5], [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
-    [3, 4, 0, 1, 2, 8, 9, 5, 6, 7], [4, 0, 1, 2, 3, 9, 5, 6, 7, 8], [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
-    [6, 5, 9, 8, 7, 1, 0, 4, 3, 2], [7, 6, 5, 9, 8, 2, 1, 0, 4, 3], [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
+    [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
+    [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
+    [4, 0, 1, 2, 3, 9, 5, 6, 7, 8],
+    [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+    [6, 5, 9, 8, 7, 1, 0, 4, 3, 2],
+    [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
+    [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
     [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
 ]
 _VERHOEFF_P = [
-    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 5, 7, 6, 2, 8, 3, 0, 9, 4], [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
-    [8, 9, 1, 6, 0, 4, 3, 5, 2, 7], [9, 4, 5, 3, 1, 2, 6, 8, 7, 0], [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
-    [2, 7, 9, 3, 8, 0, 6, 4, 1, 5], [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+    [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
+    [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
+    [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
+    [9, 4, 5, 3, 1, 2, 6, 8, 7, 0],
+    [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
+    [2, 7, 9, 3, 8, 0, 6, 4, 1, 5],
+    [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
 ]
 _VERHOEFF_INV = [0, 4, 3, 2, 1, 5, 6, 7, 8, 9]
 
@@ -172,7 +183,9 @@ class Ids:
         return f"+91 {m}" if self.r.random() < 0.1 else m
 
     def pan(self) -> str:
-        return self.letters(3) + "P" + self.letters(1) + self.digits(4) + self.letters(1)
+        return (
+            self.letters(3) + "P" + self.letters(1) + self.digits(4) + self.letters(1)
+        )
 
     def aadhaar(self) -> str:
         body = self.r.choice("23456789") + self.digits(10)
@@ -184,14 +197,21 @@ class Ids:
 
     def card(self) -> tuple[str, str]:
         network = self.r.choice(["VISA", "MASTERCARD", "RUPAY"])
-        prefix = {"VISA": "4" + self.digits(5), "MASTERCARD": "5" + self.r.choice("12345") + self.digits(4),
-                  "RUPAY": self.r.choice(["60", "65", "81"]) + self.digits(4)}[network]
+        prefix = {
+            "VISA": "4" + self.digits(5),
+            "MASTERCARD": "5" + self.r.choice("12345") + self.digits(4),
+            "RUPAY": self.r.choice(["60", "65", "81"]) + self.digits(4),
+        }[network]
         body = prefix + self.digits(9)
         check = luhn_check_digit(body)
         if self.r.random() < 0.15:
             check = str((int(check) + 1 + self.r.randrange(8)) % 10)
         n = body + check
-        return (" ".join(n[i:i + 4] for i in range(0, 16, 4)) if self.r.random() < 0.25 else n), network
+        return (
+            " ".join(n[i : i + 4] for i in range(0, 16, 4))
+            if self.r.random() < 0.25
+            else n
+        ), network
 
     def account_number(self) -> str:
         return self.r.choice("123456789") + self.digits(11)
@@ -207,7 +227,11 @@ class Ids:
         return self.letters(3) + self.digits(7)
 
     def upi(self, name: str) -> str:
-        handle = name.lower().split()[0] + self.r.choice(["", ".", "_"]) + self.digits(self.r.choice([0, 2, 3]))
+        handle = (
+            name.lower().split()[0]
+            + self.r.choice(["", ".", "_"])
+            + self.digits(self.r.choice([0, 2, 3]))
+        )
         return f"{handle}@{self.r.choice(['okaxis', 'oksbi', 'okhdfcbank', 'ybl', 'paytm', 'ibl'])}"
 
 
@@ -231,19 +255,39 @@ def build(out: Path, seed: int, n_customers: int, n_txn: int) -> dict[str, int]:
     today = datetime(2026, 11, 30)
 
     def rand_dt(start: datetime = epoch, end: datetime = today) -> datetime:
-        return start + timedelta(seconds=rng.randrange(int((end - start).total_seconds())))
+        return start + timedelta(
+            seconds=rng.randrange(int((end - start).total_seconds()))
+        )
 
     con = sqlite3.connect(out)
     con.executescript(SCHEMA)
     counts: dict[str, int] = {}
 
     # branches
-    cities = ["Mumbai", "Pune", "Bengaluru", "Hyderabad", "Chennai", "Delhi", "Kolkata", "Ahmedabad", "Jaipur", "Kochi"]
+    cities = [
+        "Mumbai",
+        "Pune",
+        "Bengaluru",
+        "Hyderabad",
+        "Chennai",
+        "Delhi",
+        "Kolkata",
+        "Ahmedabad",
+        "Jaipur",
+        "Kochi",
+    ]
     branches = []
     for i in range(1, 41):
         city = cities[(i - 1) % len(cities)]
-        branches.append((i, f"{city} {fake.street_name()} Branch", city, f"CIPH0{i:06d}",
-                         ds(date(2005, 1, 1) + timedelta(days=rng.randrange(6000)))))
+        branches.append(
+            (
+                i,
+                f"{city} {fake.street_name()} Branch",
+                city,
+                f"CIPH0{i:06d}",
+                ds(date(2005, 1, 1) + timedelta(days=rng.randrange(6000))),
+            )
+        )
     con.executemany("INSERT INTO branches VALUES (?,?,?,?,?)", branches)
 
     # customers + kyc
@@ -256,15 +300,35 @@ def build(out: Path, seed: int, n_customers: int, n_txn: int) -> dict[str, int]:
         first, last = (name.split() + ["x"])[:2]
         email = f"{first.lower()}.{last.lower()}{rng.randrange(100)}@{rng.choice(['gmail.com', 'yahoo.co.in', 'outlook.com', 'rediffmail.com'])}"
         dob = date(1950, 1, 1) + timedelta(days=rng.randrange(365 * 55))
-        customers.append((cid, name, ds(dob), gender, ids.mobile(), email,
-                          fake.street_address().replace("\n", ", "), rng.choice(cities), ids.digits(6),
-                          rng.choice(["RETAIL", "RETAIL", "PREMIUM", "SALARIED", "SENIOR"]), ts(rand_dt())))
+        customers.append(
+            (
+                cid,
+                name,
+                ds(dob),
+                gender,
+                ids.mobile(),
+                email,
+                fake.street_address().replace("\n", ", "),
+                rng.choice(cities),
+                ids.digits(6),
+                rng.choice(["RETAIL", "RETAIL", "PREMIUM", "SALARIED", "SENIOR"]),
+                ts(rand_dt()),
+            )
+        )
         status = rng.choice(["VERIFIED"] * 8 + ["PENDING", "REJECTED"])
-        kyc.append((i + 1, cid, ids.pan(), ids.aadhaar(),
-                    ids.passport() if rng.random() < 0.35 else None,
-                    ids.voter_id() if rng.random() < 0.6 else None,
-                    status, ds(rand_dt().date()) if status == "VERIFIED" else None,
-                    rng.choice(["LOW", "LOW", "LOW", "MEDIUM", "HIGH"])))
+        kyc.append(
+            (
+                i + 1,
+                cid,
+                ids.pan(),
+                ids.aadhaar(),
+                ids.passport() if rng.random() < 0.35 else None,
+                ids.voter_id() if rng.random() < 0.6 else None,
+                status,
+                ds(rand_dt().date()) if status == "VERIFIED" else None,
+                rng.choice(["LOW", "LOW", "LOW", "MEDIUM", "HIGH"]),
+            )
+        )
     con.executemany("INSERT INTO customers VALUES (?,?,?,?,?,?,?,?,?,?,?)", customers)
     con.executemany("INSERT INTO kyc VALUES (?,?,?,?,?,?,?,?,?)", kyc)
     cids = list(names)
@@ -273,11 +337,23 @@ def build(out: Path, seed: int, n_customers: int, n_txn: int) -> dict[str, int]:
     accounts = []
     for cid in cids:
         for _ in range(rng.choice([1, 1, 1, 2, 2, 3])):
-            atype = rng.choice(["SAVINGS", "SAVINGS", "SAVINGS", "CURRENT", "SALARY", "FD"])
+            atype = rng.choice(
+                ["SAVINGS", "SAVINGS", "SAVINGS", "CURRENT", "SALARY", "FD"]
+            )
             bal = round(rng.lognormvariate(11, 1.3), 2)
-            accounts.append((len(accounts) + 1, cid, rng.randrange(1, 41), ids.account_number(), atype, bal,
-                             ds(rand_dt().date()), rng.choice(["ACTIVE"] * 9 + ["DORMANT"]),
-                             fake.name() if rng.random() < 0.7 else None))
+            accounts.append(
+                (
+                    len(accounts) + 1,
+                    cid,
+                    rng.randrange(1, 41),
+                    ids.account_number(),
+                    atype,
+                    bal,
+                    ds(rand_dt().date()),
+                    rng.choice(["ACTIVE"] * 9 + ["DORMANT"]),
+                    fake.name() if rng.random() < 0.7 else None,
+                )
+            )
     con.executemany("INSERT INTO accounts VALUES (?,?,?,?,?,?,?,?,?)", accounts)
 
     # cards
@@ -286,13 +362,37 @@ def build(out: Path, seed: int, n_customers: int, n_txn: int) -> dict[str, int]:
         if acc[4] in ("SAVINGS", "SALARY", "CURRENT") and rng.random() < 0.85:
             number, network = ids.card()
             ctype = rng.choice(["DEBIT", "DEBIT", "CREDIT"])
-            limit = round(rng.choice([50_000, 100_000, 200_000, 500_000]) * 1.0, 2) if ctype == "CREDIT" else None
-            cards.append((len(cards) + 1, acc[0], number, ctype, network, limit,
-                          rng.choice(["ACTIVE"] * 9 + ["BLOCKED"])))
+            limit = (
+                round(rng.choice([50_000, 100_000, 200_000, 500_000]) * 1.0, 2)
+                if ctype == "CREDIT"
+                else None
+            )
+            cards.append(
+                (
+                    len(cards) + 1,
+                    acc[0],
+                    number,
+                    ctype,
+                    network,
+                    limit,
+                    rng.choice(["ACTIVE"] * 9 + ["BLOCKED"]),
+                )
+            )
     con.executemany("INSERT INTO cards VALUES (?,?,?,?,?,?,?)", cards)
 
     # transactions
-    merchants = ["Swiggy", "Zomato", "Amazon", "Flipkart", "BigBasket", "IRCTC", "Uber", "Reliance Fresh", "DMart", "BookMyShow"]
+    merchants = [
+        "Swiggy",
+        "Zomato",
+        "Amazon",
+        "Flipkart",
+        "BigBasket",
+        "IRCTC",
+        "Uber",
+        "Reliance Fresh",
+        "DMart",
+        "BookMyShow",
+    ]
     companies = ["Infosys Ltd", "TCS", "Wipro", "Acme Pvt Ltd", "Zenith Corp"]
     other_names = [fake.name() for _ in range(2000)]
     txns = []
@@ -303,29 +403,72 @@ def build(out: Path, seed: int, n_customers: int, n_txn: int) -> dict[str, int]:
         if channel == "UPI":
             who = rng.choice(other_names)
             upi = ids.upi(who)
-            narration = f"UPI/P2P/{who}/{upi}" if rng.random() < 0.6 else f"UPI/P2M/{rng.choice(merchants)}"
+            narration = (
+                f"UPI/P2P/{who}/{upi}"
+                if rng.random() < 0.6
+                else f"UPI/P2M/{rng.choice(merchants)}"
+            )
             direction = rng.choice(["DR", "DR", "CR"])
         elif channel == "POS":
-            narration, direction = f"POS/{rng.choice(merchants)}/{rng.choice(cities)}", "DR"
+            narration, direction = (
+                f"POS/{rng.choice(merchants)}/{rng.choice(cities)}",
+                "DR",
+            )
         elif channel == "ATM":
             narration, direction = f"ATM WDL/{rng.choice(cities)}", "DR"
         else:
             who = rng.choice(other_names + companies)
             cp_acc = ids.account_number()
             direction = "CR" if who in companies else rng.choice(["DR", "CR"])
-            narration = f"{channel}/SALARY/{who}" if who in companies else f"{channel}/{who}/A-C {cp_acc}"
+            narration = (
+                f"{channel}/SALARY/{who}"
+                if who in companies
+                else f"{channel}/{who}/A-C {cp_acc}"
+            )
         amount = round(min(rng.lognormvariate(7.5, 1.4), 900_000), 2)
-        txns.append((t, acc[0], ts(rand_dt(datetime(2025, 1, 1))), amount, direction, channel, upi, cp_acc,
-                     narration, rng.choice(["SUCCESS"] * 19 + ["FAILED"])))
+        txns.append(
+            (
+                t,
+                acc[0],
+                ts(rand_dt(datetime(2025, 1, 1))),
+                amount,
+                direction,
+                channel,
+                upi,
+                cp_acc,
+                narration,
+                rng.choice(["SUCCESS"] * 19 + ["FAILED"]),
+            )
+        )
     con.executemany("INSERT INTO transactions VALUES (?,?,?,?,?,?,?,?,?,?)", txns)
 
     # beneficiaries
     bens = []
     for cid in rng.sample(cids, k=min(len(cids), int(n_customers * 0.8))):
         for _ in range(rng.choice([1, 1, 2, 3])):
-            bens.append((len(bens) + 1, cid, rng.choice(other_names), ids.account_number(), ids.ifsc(),
-                         rng.choice([None, "Mom", "Dad", "Landlord", "Rent", "Sister", "Brother", "Maid", "Gym"]),
-                         ds(rand_dt().date())))
+            bens.append(
+                (
+                    len(bens) + 1,
+                    cid,
+                    rng.choice(other_names),
+                    ids.account_number(),
+                    ids.ifsc(),
+                    rng.choice(
+                        [
+                            None,
+                            "Mom",
+                            "Dad",
+                            "Landlord",
+                            "Rent",
+                            "Sister",
+                            "Brother",
+                            "Maid",
+                            "Gym",
+                        ]
+                    ),
+                    ds(rand_dt().date()),
+                )
+            )
     con.executemany("INSERT INTO beneficiaries VALUES (?,?,?,?,?,?,?)", bens)
 
     # loans
@@ -334,10 +477,20 @@ def build(out: Path, seed: int, n_customers: int, n_txn: int) -> dict[str, int]:
         principal = round(rng.choice([2, 5, 10, 25, 50, 80]) * 100_000 * 1.0, 2)
         rate = round(rng.uniform(7.5, 16.0), 2)
         emi = round(principal * rate / 1200 / (1 - (1 + rate / 1200) ** -120), 2)
-        loans.append((len(loans) + 1, cid, rng.choice(["HOME", "PERSONAL", "AUTO", "EDUCATION", "GOLD"]),
-                      principal, rate, emi, round(principal * rng.uniform(0.05, 1.0), 2),
-                      round(rng.lognormvariate(13.3, 0.6), 2), rng.randrange(300, 900),
-                      rng.choice(["ACTIVE"] * 7 + ["CLOSED", "NPA"])))
+        loans.append(
+            (
+                len(loans) + 1,
+                cid,
+                rng.choice(["HOME", "PERSONAL", "AUTO", "EDUCATION", "GOLD"]),
+                principal,
+                rate,
+                emi,
+                round(principal * rng.uniform(0.05, 1.0), 2),
+                round(rng.lognormvariate(13.3, 0.6), 2),
+                rng.randrange(300, 900),
+                rng.choice(["ACTIVE"] * 7 + ["CLOSED", "NPA"]),
+            )
+        )
     con.executemany("INSERT INTO loans VALUES (?,?,?,?,?,?,?,?,?,?)", loans)
 
     # support tickets (free text with embedded PII in ~45%)
@@ -364,25 +517,40 @@ def build(out: Path, seed: int, n_customers: int, n_txn: int) -> dict[str, int]:
         c, k = cust_by_id[cid], kyc_by_cid[cid]
         if rng.random() < 0.45:
             card = cards[rng.randrange(len(cards))][2] if cards else "0000"
-            desc = rng.choice(templates_pii).format(mobile=c[4], pan=k[2], email=c[5], card=card,
-                                                    aadhaar=k[3], name=c[1])
+            desc = rng.choice(templates_pii).format(
+                mobile=c[4], pan=k[2], email=c[5], card=card, aadhaar=k[3], name=c[1]
+            )
         else:
             desc = rng.choice(templates_clean)
         cat = rng.choice(["CARDS", "UPI", "KYC", "ACCOUNTS", "LOANS", "NETBANKING"])
-        tickets.append((t, cid, ts(rand_dt(datetime(2025, 1, 1))), cat, f"{cat.title()} issue", desc,
-                        rng.choice(["LOW", "MEDIUM", "HIGH"]), rng.choice(["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"]),
-                        f"EMP{rng.randrange(1, 120):04d}"))
+        tickets.append(
+            (
+                t,
+                cid,
+                ts(rand_dt(datetime(2025, 1, 1))),
+                cat,
+                f"{cat.title()} issue",
+                desc,
+                rng.choice(["LOW", "MEDIUM", "HIGH"]),
+                rng.choice(["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"]),
+                f"EMP{rng.randrange(1, 120):04d}",
+            )
+        )
     con.executemany("INSERT INTO support_tickets VALUES (?,?,?,?,?,?,?,?,?)", tickets)
 
     con.commit()
-    for (table,) in con.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
+    for (table,) in con.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
+    ):
         counts[table] = con.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
     con.close()
     return counts
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--out", type=Path, default=Path(__file__).with_name("bank.sqlite"))
     ap.add_argument("--seed", type=int, default=2026)
     ap.add_argument("--customers", type=int, default=5000)

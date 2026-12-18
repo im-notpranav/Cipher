@@ -1,6 +1,7 @@
 from sqlglot import exp, parse_one
 
-from cipher.contracts import MaskAction as A, MaskRule, REDACTED_TEXT
+from cipher.contracts import REDACTED_TEXT, MaskRule
+from cipher.contracts import MaskAction as A
 
 
 def masked(column: str, rule: MaskRule, dialect: str) -> exp.Expression:
@@ -25,4 +26,6 @@ def masked(column: str, rule: MaskRule, dialect: str) -> exp.Expression:
     return parse_one(
         f"CASE WHEN {x} IS NULL THEN NULL WHEN {size} <= {rule.full_mask_through} "
         f"THEN {repeat(size)} ELSE SUBSTR({x}, 1, {first}) || "
-        f"{repeat(f'{size}-{first+last}')} || {suffix} END", read=dialect)
+        f"{repeat(f'{size}-{first + last}')} || {suffix} END",
+        read=dialect,
+    )

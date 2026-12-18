@@ -18,36 +18,51 @@ proves on SQLite and PostgreSQL that the source is unchanged.
 
 ## Quick start (Windows PowerShell)
 
-Needs Python 3.13. Node 20+ only for the web app. Docker only for PostgreSQL.
+Requires Python 3.13 and Node 24 or newer. Run from the repository root. The Saffron pack is supplied separately and stays outside Git.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -e ".[dev]"
-.\.venv\Scripts\python data\generate.py      # builds data/bank.sqlite: 9 tables, ~100k transactions
-.\.venv\Scripts\python -m pytest             # full test suite
+.\.venv\Scripts\python data\load_saffron.py --pack ".\B1_Smart_Data_Masking_PII.zip"
+npm ci --prefix web
+npm ci --prefix web/e2e
 ```
 
-Run the API and CLI with a local app database:
+For a local demonstration, set these variables in the API terminal. Keep the generated HMAC key stable for the lifetime of the app database. Save the demo password securely for the sign-in screen.
 
 ```powershell
 $env:CIPHER_HMAC_KEY = .\.venv\Scripts\python -c "import secrets; print(secrets.token_hex(32))"
-$env:CIPHER_DEV = "1"                         # allows non-HTTPS cookies on localhost
-.\.venv\Scripts\cipher seed-users             # prints one generated password per demo user
-.\.venv\Scripts\cipher scan --benchmark
+$env:CIPHER_DEMO_PASSWORD = .\.venv\Scripts\python -c "import secrets; print(secrets.token_urlsafe(20))"
+$env:CIPHER_DEMO = "1"
+$env:CIPHER_DEV = "1"
+$env:CIPHER_SQLITE_PATH = (Resolve-Path data\saffron_bank.sqlite).Path
+$env:CIPHER_APP_DB = Join-Path (Get-Location) "cipher_saffron_app.db"
+.\.venv\Scripts\cipher seed-users
+.\.venv\Scripts\cipher scan
 .\.venv\Scripts\cipher integrity --baseline
-.\.venv\Scripts\cipher query --as arjun "SELECT full_name, mobile FROM customers LIMIT 3"
-.\.venv\Scripts\cipher serve --port 8000     # REST API on 127.0.0.1:8000
+.\.venv\Scripts\cipher serve --port 8000
 ```
 
-To test the API in Postman, import [docs/cipher.postman_collection.json](docs/cipher.postman_collection.json).
-The endpoints are described in [docs/api.md](docs/api.md). The PostgreSQL setup is in
-[docs/postgres.md](docs/postgres.md).
+In a second terminal, run `npm run dev --prefix web` and open http://localhost:5180. Sign in as a seeded employee using the demo password. The workspace offers guided lookup and plain English. SQL requires a separate administrator grant.
 
-Web app (design preview, being wired to the API):
+For production, leave `CIPHER_DEMO` and `CIPHER_DEV` unset, use HTTPS, provision unique passwords and Base32 TOTP secrets through a trusted operator, and set `CIPHER_TOTP_<USERNAME>` per employee. Each secret must contain at least 20 decoded bytes. Demo seeding is for local use. The app does not provide authenticator enrollment or recovery. Keep secrets on the server and restrict access to the app database.
+
+Run checks from the repository root. The Python lint command leaves the frozen gateway specification and contracts unchanged. A full-repository lint also reports existing findings in those files.
 
 ```powershell
-cd web; npm install; npm run dev             # http://localhost:5180
+.\.venv\Scripts\python -m pytest
+.\.venv\Scripts\ruff check cipher tests data scripts web/e2e/employee.py --exclude "cipher/contracts,tests/gateway"
+.\.venv\Scripts\ruff format --check cipher tests data scripts web/e2e/employee.py --exclude "cipher/contracts,tests/gateway"
+npm run format:check --prefix web
+npm run lint --prefix web
+npm run build --prefix web
+.\.venv\Scripts\python web/e2e/employee.py
+.\.venv\Scripts\python scripts/benchmark_workspace.py
 ```
+
+The browser check uses Chrome, the local Saffron source read-only and a disposable application database. The optional `CIPHER_LOCAL_INTENT=0` setting selects rules-only task matching. The default local classifier uses a small vocabulary and can select only approved tasks.
+
+See [API](docs/api.md), [employee rollout](docs/employee-roadmap.md), [web checks](web/README.md) and [PostgreSQL setup](docs/postgres.md).
 
 ## Demo users
 
@@ -105,3 +120,30 @@ Browser / CLI / Postman ──session cookie──► API (cipher/api)   role co
 
 The full design and the plan are in [docs/PLAN.md](docs/PLAN.md). The problem statement is in
 [docs/problem-statement.pdf](docs/problem-statement.pdf).
+
+## Configuration and data
+
+Set variables in the server process using [.env.example](.env.example) as a reference.
+Use a fresh app database for Saffron so earlier demo policies cannot carry over.
+Keep the generated HMAC key stable across restarts and out of the browser.
+Only use development cookies on loopback. Use HTTPS in deployment.
+
+The API prefers Saffron when present. The examples above use Saffron column names.
+The [SQLite schema](data/saffron_schema.sql) contains only structure. The organisers supply the rows separately.
+The [app migration](cipher/api/migrations/001_workspace.sql) stores users, policies and cases separately from the source. Migration checksums are tracked in the app database.
+Run the scan before querying. The benchmark flag works only with the generated stand-in.
+See [web checks](web/README.md) for the browser suite.
+
+## Origin, tools and limitations
+
+Cipher targets ZENITH 2K26 BFSI-01. The organisers supplied the Saffron Bank dataset.
+The frontend started from the Vite React and TypeScript template. Claude Code and OpenAI Codex
+assisted with code, tests, interface design and documentation. The masking path uses local
+rules and SQL parsing. It does not send bank rows to a model.
+See [direct dependencies and licences](docs/dependencies.md). Before submission, the team should
+confirm the model versions used, any additional reused material and the originality declaration.
+
+Discovery uses samples and may miss rare values. Review ambiguous fields individually.
+Free-text scrubbing can miss personal names. Discovery proposes groups with evidence for an administrator to approve. Uncertain fields remain blocked.
+The PostgreSQL demo loader uses the generated stand-in. A Saffron SQLite scan does not
+prove the PostgreSQL source has the same data.

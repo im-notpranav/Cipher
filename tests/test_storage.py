@@ -8,7 +8,14 @@ import pytest
 
 from cipher.adapters.sqlite import SQLiteAdapter
 from cipher.audit import SqliteAuditSink
-from cipher.contracts import AuditAction, AuditDraft, AuditWriteError, Decision, QueryDenied, DenyReason
+from cipher.contracts import (
+    AuditAction,
+    AuditDraft,
+    AuditWriteError,
+    Decision,
+    DenyReason,
+    QueryDenied,
+)
 
 BANK = Path(__file__).resolve().parents[1] / "data/bank.sqlite"
 
@@ -22,13 +29,21 @@ def test_source() -> None:
         assert len(db.sample("customers", "mobile", 2)) == 2
         result = db.execute("SELECT * FROM customers", max_rows=1)
         assert result.truncated and len(result.rows) == 1
-        for sql in ("DELETE FROM customers WHERE 0", "PRAGMA query_only=OFF",
-                    "ATTACH ':memory:' AS other", "SELECT marker FROM customers"):
+        for sql in (
+            "DELETE FROM customers WHERE 0",
+            "PRAGMA query_only=OFF",
+            "ATTACH ':memory:' AS other",
+            "SELECT marker FROM customers",
+        ):
             with pytest.raises(QueryDenied) as caught:
                 db.execute(sql, max_rows=1)
-            assert "marker" not in str(caught.value) and caught.value.__context__ is None
+            assert (
+                "marker" not in str(caught.value) and caught.value.__context__ is None
+            )
         with pytest.raises(QueryDenied) as timeout:
-            db.execute("SELECT COUNT(*) FROM customers a, customers b", max_rows=1, timeout_s=0)
+            db.execute(
+                "SELECT COUNT(*) FROM customers a, customers b", max_rows=1, timeout_s=0
+            )
         assert timeout.value.reason == DenyReason.TIMEOUT
         with pytest.raises(QueryDenied) as short:
             db.execute("SELECT 1", max_rows=1, timeout_s=0)
@@ -44,7 +59,9 @@ def test_interruption(monkeypatch: pytest.MonkeyPatch) -> None:
     ticks = iter([0, 0, 2])
     monkeypatch.setattr("cipher.adapters.sqlite.monotonic", lambda: next(ticks))
     with pytest.raises(QueryDenied) as failure:
-        SQLiteAdapter(BANK).execute("SELECT SUM(customer_id) FROM customers", max_rows=1, timeout_s=1)
+        SQLiteAdapter(BANK).execute(
+            "SELECT SUM(customer_id) FROM customers", max_rows=1, timeout_s=1
+        )
     assert failure.value.reason == DenyReason.TIMEOUT
 
 
@@ -73,25 +90,38 @@ def test_connection_and_generated_columns(tmp_path: Path) -> None:
         assert db.execute("PRAGMA query_only").fetchone() == (1,)
         with pytest.raises(sqlite3.OperationalError):
             db.execute("CREATE TEMP TABLE blocked(x)")
-    with closing(sqlite3.connect(adapter.uri, uri=True)) as db:
-        with pytest.raises(sqlite3.OperationalError):
-            db.execute("DELETE FROM t")
+    with (
+        closing(sqlite3.connect(adapter.uri, uri=True)) as db,
+        pytest.raises(sqlite3.OperationalError),
+    ):
+        db.execute("DELETE FROM t")
 
 
 def test_sink(tmp_path: Path) -> None:
     path = tmp_path / "app.db"
     sink = SqliteAuditSink(path)
-    draft = AuditDraft(at=datetime.now(UTC), actor_id="one", role="support",
-                       action=AuditAction.QUERY, decision=Decision.MASKED)
+    draft = AuditDraft(
+        at=datetime.now(UTC),
+        actor_id="one",
+        role="support",
+        action=AuditAction.QUERY,
+        decision=Decision.MASKED,
+    )
     with ThreadPoolExecutor(6) as pool:
         events = list(pool.map(sink.append, [draft] * 24))
     assert {e.seq for e in events} == set(range(1, 25))
     assert sink.verify().ok and sink.verify().checked == 24
-    assert [e.seq for e in sink.list(limit=2, before_seq=15, actor_id="one",
-                                     decision=Decision.MASKED)] == [14, 13]
+    assert [
+        e.seq
+        for e in sink.list(
+            limit=2, before_seq=15, actor_id="one", decision=Decision.MASKED
+        )
+    ] == [14, 13]
     assert not sink.list(actor_id="other") and not sink.list(decision=Decision.DENIED)
     with closing(sqlite3.connect(path)) as db:
-        db.execute("CREATE TRIGGER discard BEFORE INSERT ON audit BEGIN SELECT RAISE(IGNORE); END")
+        db.execute(
+            "CREATE TRIGGER discard BEFORE INSERT ON audit BEGIN SELECT RAISE(IGNORE); END"
+        )
         with pytest.raises(AuditWriteError):
             sink.append(draft)
         db.execute("UPDATE audit SET event=CAST(x'ff' AS TEXT) WHERE seq=12")
@@ -101,7 +131,9 @@ def test_sink(tmp_path: Path) -> None:
         db.commit()
         assert sink.verify().first_bad_seq == 9
         db.execute("UPDATE audit SET event='bad' WHERE seq=5")
-        db.execute("UPDATE audit SET event=replace(event,'support','other') WHERE seq=2")
+        db.execute(
+            "UPDATE audit SET event=replace(event,'support','other') WHERE seq=2"
+        )
         db.commit()
         assert sink.verify().first_bad_seq == 2
         db.execute("UPDATE audit SET event='broken' WHERE seq=1")

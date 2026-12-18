@@ -26,7 +26,7 @@ reads on light and dark tab bars) and in the boot loader in `web/index.html`. PN
 (`favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`) are rendered from
 `favicon.svg`; render them again if the mark changes.
 
-## Colour tokens (dark, primary theme)
+## Colour tokens (dark base theme)
 
 ```css
 @theme {
@@ -185,7 +185,7 @@ wordmark, and the boot loader animates the mark.
 
 ## Themes (added 2026-12-18)
 
-Dark is the default; light is a cool paper theme. Both live in `web/src/index.css`: `@theme` holds the
+Light is the default for new sessions. Dark is available from the theme switch. Both live in `web/src/index.css`: `@theme` holds the
 dark tokens and `:root[data-theme="light"]` overrides them. Use `fg/…` for tints and `sink/…` for wells,
 never `white/…` or `black/…`, so both themes work. The top-bar switch (`ThemeToggle`) spreads the new
 theme out of the button with the View Transitions API (details under "Theme switch" above); reduced

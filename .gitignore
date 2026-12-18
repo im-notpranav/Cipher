@@ -5,8 +5,18 @@ __pycache__/
 .pytest_cache/
 
 # generated: rebuild with `python data/generate.py`
-data/*.sqlite
-cipher_app.db
+*.sqlite
+*.sqlite3
+*.db
+*.db-*
+*.sqlite-*
+*.sqlite3-*
+*.dump
+*.sql.gz
+saffron_bank.sql
+B1_Smart_Data_Masking_PII*/
+B1_Smart_Data_Masking_PII*.zip
+.ruff_cache/
 
 node_modules/
 web/dist/

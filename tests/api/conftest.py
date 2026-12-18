@@ -1,5 +1,7 @@
 import shutil
+import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -23,11 +25,17 @@ def seeded(tmp_path_factory: pytest.TempPathFactory) -> Path:
         for command in ("seed-users", "scan"):
             result = CliRunner().invoke(app, [command])
             assert result.exit_code == 0, result.output
+    # These fixtures exercise the advanced console under each role.
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute(
+            "INSERT INTO employee_access(username,technical) SELECT username,1 FROM users WHERE role!='security_admin'"
+        )
     return path
 
 
 @pytest.fixture
 def db_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, seeded: Path) -> Path:
+    monkeypatch.setenv("CIPHER_DEMO", "1")
     db = tmp_path / "app.db"
     shutil.copyfile(seeded, db)
     monkeypatch.setenv("CIPHER_APP_DB", str(db))

@@ -1,4 +1,5 @@
 """Application composition root. Concrete implementations are wired only here."""
+
 import os
 import secrets
 import sqlite3
@@ -18,17 +19,33 @@ from cipher.adapters.postgres import PostgresAdapter
 from cipher.adapters.sqlite import SQLiteAdapter
 from cipher.audit import SqliteAuditSink
 from cipher.contracts import (
-    AuditAction, AuditWriteError, Cell, ClassificationRecord, DatabaseAdapter, Gateway, MaskingResult,
-    MaskRule, Principal, QueryDenied, ResultColumn,
+    AuditAction,
+    AuditWriteError,
+    Cell,
+    ClassificationRecord,
+    DatabaseAdapter,
+    Gateway,
+    MaskingResult,
+    MaskRule,
+    Principal,
+    QueryDenied,
+    ResultColumn,
 )
 from cipher.discovery import Classifier, TextScrubber
 from cipher.discovery.scan import read_scan, save_scan, sqlite_identity
 from cipher.gateway import build_gateway
 from cipher.gateway.preview import preview_cell
-from . import auth, data, management, reports
+
+from . import auth, cases, data, management, reports, tasks, work
 from .errors import Failure, body, handle
 from .preview_samples import build_examples
 from .storage import database, event, initialize, policies
+
+# Demo source: the organisers' Saffron Bank data when loaded (data/load_saffron.py), else the stand-in.
+_SOURCE = next(
+    (p for p in ("data/saffron_bank.sqlite", "data/bank.sqlite") if Path(p).exists()),
+    "data/bank.sqlite",
+)
 
 
 class Runtime:
@@ -38,10 +55,12 @@ class Runtime:
             raise ValueError("CIPHER_HMAC_KEY requires at least 32 bytes")
         self.secure = os.getenv("CIPHER_DEV") != "1"
         self.path = Path(os.getenv("CIPHER_APP_DB", "cipher_app.db")).resolve()
-        source = Path(os.getenv("CIPHER_SQLITE_PATH", "data/bank.sqlite")).resolve()
+        source = Path(os.getenv("CIPHER_SQLITE_PATH", _SOURCE)).resolve()
         self.source = source
         self.audit = SqliteAuditSink(self.path, source_paths=(source,))
-        self.adapters: dict[str, DatabaseAdapter] = {"bank-sqlite": SQLiteAdapter(source)}
+        self.adapters: dict[str, DatabaseAdapter] = {
+            "bank-sqlite": SQLiteAdapter(source)
+        }
         dsn = os.getenv("CIPHER_PG_DSN")
         self.pg = PostgresAdapter(dsn) if dsn else None
         if self.pg:
@@ -71,10 +90,14 @@ class Runtime:
         return self.adapters[connection]
 
     def scan_data(self, db: sqlite3.Connection, connection: str) -> dict[str, Any]:
-        at, version, records = read_scan(db, connection, identity=self.identity(connection))
-        return dict(scanned_at=at, classifier_version=version, columns=records)
+        at, version, records = read_scan(
+            db, connection, identity=self.identity(connection)
+        )
+        return {"scanned_at": at, "classifier_version": version, "columns": records}
 
-    def records(self, db: sqlite3.Connection, connection: str) -> dict[str, ClassificationRecord]:
+    def records(
+        self, db: sqlite3.Connection, connection: str
+    ) -> dict[str, ClassificationRecord]:
         return {r.column.key: r for r in self.scan_data(db, connection)["columns"]}
 
     def scan(self, actor: Principal, connection: str) -> dict[str, Any]:
@@ -85,17 +108,48 @@ class Runtime:
             raise Failure("ENGINE_ERROR", 502)
         with database(self.path, write=True) as db:
             save_scan(db, connection, classifier.version, records, identity=identity)
-            self.audit.append_in_transaction(db, event(actor, AuditAction.SCAN, connection=connection))
+            self.audit.append_in_transaction(
+                db, event(actor, AuditAction.SCAN, connection=connection)
+            )
             return self.scan_data(db, connection)
 
-    def gateway(self, db: sqlite3.Connection, adapter: DatabaseAdapter,
-                records: dict[str, ClassificationRecord]) -> Gateway:
-        return build_gateway(adapters={adapter.connection: adapter}, classifications=records,
-                             policies=policies(db), audit=self.audit, hmac_key=self.key, scrubber=self.scrubber)
+    def gateway(
+        self,
+        db: sqlite3.Connection,
+        adapter: DatabaseAdapter,
+        records: dict[str, ClassificationRecord],
+        *,
+        grant_fields: tuple[str, ...] = (),
+    ) -> Gateway:
+        current = policies(db)
+        if grant_fields:
+            from cipher.contracts import FULL
+
+            base = current["support"]
+            current["support"] = base.model_copy(
+                update={
+                    "column_rules": {
+                        **base.column_rules,
+                        **{"customers." + field: FULL for field in grant_fields},
+                    }
+                }
+            )
+        return build_gateway(
+            adapters={adapter.connection: adapter},
+            classifications=records,
+            policies=current,
+            audit=self.audit,
+            hmac_key=self.key,
+            scrubber=self.scrubber,
+        )
 
     def query(self, actor: Principal, sql: str, connection: str) -> MaskingResult:
         adapter = self.adapter(connection)
         with database(self.path) as db:
+            if db.execute(
+                "SELECT 1 FROM paused_sources WHERE connection=?", (connection,)
+            ).fetchone():
+                raise Failure("SOURCE_PAUSED", 403)
             gateway = self.gateway(db, adapter, self.records(db, connection))
         return gateway.run(actor, sql, connection=adapter.connection)
 
@@ -116,18 +170,50 @@ class Runtime:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Cipher", docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
+    app = FastAPI(
+        title="Cipher",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        redirect_slashes=False,
+    )
     rt = app.state.runtime = Runtime()
-    for router in (auth.router, data.router, management.router, reports.router):
+    for router in (
+        auth.router,
+        data.router,
+        management.router,
+        reports.router,
+        tasks.router,
+        cases.router,
+        work.router,
+    ):
         app.include_router(router)
     for exc in (Failure, QueryDenied, AuditWriteError, sqlite3.Error):
         app.add_exception_handler(exc, handle)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
-        known = {"username", "password", "sql", "connection", "roles", "labels", "pii_type", "status",
-                 "columns", "policy", "limit", "before_seq", "decision", "actor_id"}
-        fields = {loc[1] for error in exc.errors() if len(loc := error["loc"]) > 1 and loc[1] in known}
+        known = {
+            "username",
+            "password",
+            "sql",
+            "connection",
+            "roles",
+            "labels",
+            "pii_type",
+            "status",
+            "columns",
+            "policy",
+            "limit",
+            "before_seq",
+            "decision",
+            "actor_id",
+        }
+        fields = {
+            loc[1]
+            for error in exc.errors()
+            if len(loc := error["loc"]) > 1 and loc[1] in known
+        }
         result = body("VALIDATION_ERROR")
         if fields:
             result["message"] = "Invalid fields " + ", ".join(sorted(fields))
@@ -138,16 +224,29 @@ def create_app() -> FastAPI:
         return JSONResponse(body("INVALID_REQUEST"), exc.status_code)
 
     @app.middleware("http")
-    async def session(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+    async def session(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        async def process() -> Response:
+            try:
+                await run_in_threadpool(auth.check, request)
+                return await call_next(request)
+            except (Failure, QueryDenied, AuditWriteError, sqlite3.Error):
+                raise
+            except Exception as exc:
+                raise Failure("ENGINE_ERROR", 502) from exc
+
         try:
-            await run_in_threadpool(auth.check, request)
-            response = await call_next(request)
+            response = await process()
         except (Failure, QueryDenied, AuditWriteError, sqlite3.Error) as exc:
             response = handle(request, exc)
-        except Exception:
-            response = JSONResponse(body("ENGINE_ERROR"), 502)
         if request.url.path == "/api/auth/me" and response.status_code == 401:
-            response.set_cookie(auth.CSRF, secrets.token_urlsafe(32), secure=rt.secure, samesite="strict")
+            response.set_cookie(
+                auth.CSRF,
+                secrets.token_urlsafe(32),
+                secure=rt.secure,
+                samesite="strict",
+            )
         response.headers["Cache-Control"] = "no-store"
         return response
 

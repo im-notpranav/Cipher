@@ -1,4 +1,5 @@
 """PostgreSQL source access. Reject unsafe credentials before reading any bank table."""
+
 import hashlib
 import math
 from collections.abc import Callable, Iterator
@@ -11,22 +12,31 @@ import psycopg
 from psycopg import sql
 
 from cipher.contracts import (
-    Cell, ColumnInfo, DenyReason, Engine, QueryDenied, RawResult, SchemaInfo, TableFingerprint,
-    TableInfo, canonical_value, fingerprint_rows,
+    Cell,
+    ColumnInfo,
+    DenyReason,
+    Engine,
+    QueryDenied,
+    RawResult,
+    SchemaInfo,
+    TableFingerprint,
+    TableInfo,
+    canonical_value,
+    fingerprint_rows,
 )
 
 
 def _safe[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
     @wraps(fn)
     def call(*args: P.args, **kwargs: P.kwargs) -> R:
-        reason = DenyReason.ENGINE_ERROR
         try:
             return fn(*args, **kwargs)
         except (TimeoutError, psycopg.errors.QueryCanceled):
             reason = DenyReason.TIMEOUT
-        except Exception:
-            pass
+        except (psycopg.Error, OSError, ValueError, TypeError):
+            reason = DenyReason.ENGINE_ERROR
         raise QueryDenied(reason, "Source query failed")
+
     return call
 
 
@@ -134,7 +144,7 @@ class PostgresAdapter:
                 """).format(sql.Identifier("public", name))
                 with db.cursor(name="cipher_revision", binary=True) as cur:
                     cur.execute(query)
-                    for item, in cur:
+                    for (item,) in cur:
                         rows.update(item)
                 digest.update(rows.digest())
         result = digest.hexdigest()
@@ -149,8 +159,13 @@ class PostgresAdapter:
         if not self._dsn.strip():
             raise ValueError()
         # Never commit, including on successful reads. Bound catalog queries as well.
-        with closing(psycopg.connect(self._dsn, connect_timeout=5,
-                                     options="-c search_path=pg_catalog,public -c statement_timeout=10000")) as db:
+        with closing(
+            psycopg.connect(
+                self._dsn,
+                connect_timeout=5,
+                options="-c search_path=pg_catalog,public -c statement_timeout=10000",
+            )
+        ) as db:
             db.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
             if db.execute(_SAFE_ROLE).fetchone() != (True,):
                 raise ValueError()
@@ -171,7 +186,10 @@ class PostgresAdapter:
             if self.identity and self.identity != current:
                 raise ValueError()
             self.identity = current
-            db.execute("SELECT set_config('statement_timeout',%s,true)", (str(max(1, int(timeout_s * 1000))),))
+            db.execute(
+                "SELECT set_config('statement_timeout',%s,true)",
+                (str(max(1, int(timeout_s * 1000))),),
+            )
             yield db
 
     @_safe
@@ -180,23 +198,34 @@ class PostgresAdapter:
             raise ValueError()
         with self._open(timeout_s) as db:
             # Extended protocol permits only one statement. FETCH retains metadata even for zero rows.
-            db.execute("DECLARE cipher_result NO SCROLL CURSOR FOR " + sql, prepare=True)
+            db.execute(
+                "DECLARE cipher_result NO SCROLL CURSOR FOR " + sql, prepare=True
+            )
             cursor = db.execute(f"FETCH FORWARD {int(max_rows) + 1} FROM cipher_result")
             columns = tuple(c.name for c in cursor.description)
             rows = cursor.fetchall()
-            return RawResult(columns=columns, rows=tuple(tuple(_cell(v) for v in row) for row in rows[:max_rows]),
-                             truncated=len(rows) > max_rows)
+            return RawResult(
+                columns=columns,
+                rows=tuple(tuple(_cell(v) for v in row) for row in rows[:max_rows]),
+                truncated=len(rows) > max_rows,
+            )
 
     @staticmethod
     def _columns(db: psycopg.Connection, table: str) -> tuple[ColumnInfo, ...]:
-        rows = db.execute("""
+        rows = db.execute(
+            """
             SELECT a.attname, format_type(a.atttypid,a.atttypmod), NOT a.attnotnull,
                    EXISTS (SELECT FROM pg_index i WHERE i.indrelid=t.oid AND i.indisprimary
                            AND a.attnum=ANY(i.indkey[0:i.indnkeyatts-1]))
             FROM pg_class t JOIN pg_attribute a ON a.attrelid=t.oid
             WHERE t.relnamespace='public'::regnamespace AND t.relname=%s AND t.relkind IN ('r','p')
-              AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum""", (table,))
-        columns = tuple(ColumnInfo(name=n, data_type=t, nullable=b, primary_key=k) for n, t, b, k in rows)
+              AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum""",
+            (table,),
+        )
+        columns = tuple(
+            ColumnInfo(name=n, data_type=t, nullable=b, primary_key=k)
+            for n, t, b, k in rows
+        )
         if not columns:
             raise ValueError()
         return columns
@@ -206,29 +235,46 @@ class PostgresAdapter:
         rows = db.execute("""SELECT relname FROM pg_class WHERE relnamespace='public'::regnamespace
             AND relkind IN ('r','p') AND NOT relispartition AND has_table_privilege(oid,'SELECT')
             ORDER BY relname""")
-        return [name for name, in rows]
+        return [name for (name,) in rows]
 
     @_safe
     def introspect(self) -> SchemaInfo:
         with self._open() as db:
             tables = []
             for name in self._tables(db):
-                count = db.execute(sql.SQL("SELECT COUNT(*) FROM {}").format(sql.Identifier("public", name)))
-                tables.append(TableInfo(name=name, columns=self._columns(db, name), row_count=count.fetchone()[0]))
-            return SchemaInfo(connection=self.connection, engine=self.engine, tables=tuple(tables))
+                count = db.execute(
+                    sql.SQL("SELECT COUNT(*) FROM {}").format(
+                        sql.Identifier("public", name)
+                    )
+                )
+                tables.append(
+                    TableInfo(
+                        name=name,
+                        columns=self._columns(db, name),
+                        row_count=count.fetchone()[0],
+                    )
+                )
+            return SchemaInfo(
+                connection=self.connection, engine=self.engine, tables=tuple(tables)
+            )
 
     @_safe
     def sample(self, table: str, column: str, limit: int = 200) -> list[Cell]:
-        query = sql.SQL("SELECT {0} FROM {1} WHERE {0} IS NOT NULL LIMIT %s").format(
-            sql.Identifier(column), sql.Identifier("public", table))
+        # Every k-th non-null value across the whole table (see SQLiteAdapter.sample).
+        query = sql.SQL(
+            "SELECT v FROM (SELECT {0} AS v, ROW_NUMBER() OVER () AS rn, COUNT(*) OVER () AS n "
+            "FROM {1} WHERE {0} IS NOT NULL) s WHERE (rn - 1) %% GREATEST(1, n / %s) = 0 LIMIT %s"
+        ).format(sql.Identifier(column), sql.Identifier("public", table))
         with self._open() as db:
-            return [_cell(row[0]) for row in db.execute(query, (limit,))]
+            return [_cell(row[0]) for row in db.execute(query, (max(1, limit), limit))]
 
     @_safe
     def fingerprint(self, table: str) -> TableFingerprint:
         with self._open(60) as db, db.cursor(name="cipher_rows") as cur:
             columns = self._columns(db, table)
-            cur.execute(sql.SQL("SELECT * FROM {}").format(sql.Identifier("public", table)))
+            cur.execute(
+                sql.SQL("SELECT * FROM {}").format(sql.Identifier("public", table))
+            )
             # Preserve all PostgreSQL numeric digits during the contract's Decimal.normalize().
             with localcontext() as context:
                 context.prec = 131072 + 16383
