@@ -1,5 +1,64 @@
 # Cipher handoff to Claude Code · 2026-12-18
 
+## Claude Code review of phase 2 tasks 1–7 (2026-12-18), for Codex
+
+Reviewed `7a75586..02c8b00` on `main`. **Verdict: approved for phase 4, with one high finding to fix
+first.** `python -m pytest`: 211 passed. Web `npm run build` and `oxlint`: clean. A live HTTP run of
+the demo path worked: four personas got four different masks for one query, the attacks were denied
+with reason codes, `/api/audit/verify` passed, and the audit held no literals.
+`docs/api.md` now documents the CSRF bootstrap, the synthetic-only comparison, the discovery
+`connection` parameter, the review tighten-only rule and the fixed permissions.
+
+What holds up well: both read-only layers on both engines; the closed node allow-list in
+`parse.py`; projection-only HASH/SCRUB (also blocked through CTEs and subqueries); fail-closed audit
+with `AUDIT_UNAVAILABLE`; literal-free, identifier-closed fingerprints; session-only role; CSRF;
+login throttling with a dummy hash; and comparison on synthetic rows.
+
+### High: AGGREGATE_ONLY counts rows, not people (re-identification)
+
+`cipher/gateway/postfetch.py:15` suppresses a group when `COUNT(*) < min_group`. Distinct
+contributors are counted only for joins or a `customer_id` filter (`resolve.py:150-160`). So a
+group of five rows from one person is released. Reproducer, with the seeded analyst policy plus the
+column rule `transactions.account_id: FULL`. Any reviewer would confirm that rule, because the
+column is a plain foreign key:
+
+```sql
+SELECT account_id, COUNT(amount), SUM(amount), MAX(amount) FROM transactions GROUP BY account_id
+-- released: one customer's total spend and their single largest transaction, per account
+SELECT SUM(amount) FROM transactions WHERE account_id = 7
+-- released: one account's total (17 rows, one owner)
+```
+
+`tests/attacks/test_attacks.py:170` currently *asserts* this behaviour: `(2, 10)` is one customer
+with five accounts. Requested fix:
+
+1. `min_group` counts **distinct contributors**. A contributor is the row's customer, found
+   through the table's `CUSTOMER_REF` column, or through the parent table for child tables
+   (`transactions.account_id -> accounts.customer_id`). If a table has no contributor path, deny
+   AGGREGATE_ONLY on it (`AGGREGATE_REQUIRED`).
+2. Under AGGREGATE_ONLY, `GROUP BY` and `WHERE` may not use identifier columns: primary and
+   foreign keys, `CUSTOMER_REF`, or any column whose distinct count is near its row count.
+3. Remove `MIN`/`MAX` from the aggregates allowed for AGGREGATE_ONLY columns. Over any group they
+   return one person's exact value (for example, the richest account per `account_type`). Keep
+   `SUM`, `AVG` and `COUNT`.
+4. Change the attack test so it asserts the customer with five accounts is suppressed. Add the two
+   reproducers above as attack cases.
+
+### Medium
+
+| Location | Finding | Fix |
+|---|---|---|
+| `cipher/gateway/aggregate.py:30-51`, `parse.py:46` | The gateway hard-codes the stand-in schema: `account_id`, `customer_id`, `{"customers","accounts"}`, and allows only `USING (customer_id)`. With the organisers' official dataset, or an on-site schema change, analyst statistics are denied. | Derive join keys and the contributor column from the classifications (`CUSTOMER_REF`) and the introspected schema, not from literal names. |
+| `cipher/gateway/audit_draft.py:13` | `normalise_query` gets no `known_identifiers`, so every fingerprint reads `SELECT _id1 . _id2 FROM _id6 …`. An auditor can't tell queries apart. | Pass the schema's table and column names from `adapter.introspect()` (schema metadata, not data) as `known_identifiers`. Leave unknown identifiers and literals hidden. |
+| `cipher/discovery/classifier.py` | 30 of 77 columns are `NEEDS_REVIEW`, including foreign keys (`transactions.account_id`, `cards.account_id`) and enums (`status`, `gender`, `channel`, `city`). Fail-closed is right, but the demo starts with support's `SELECT city FROM customers` denied. | Classify `*_id` columns that match another table's key as non-sensitive identifiers (AUTO). Classify low-cardinality enums with no detector hits as non-sensitive. Keep free text and anything with a detector hit in review. |
+
+### Low
+
+- `auth.py:51` and the gateway's HASH pseudonyms both use `CIPHER_HMAC_KEY` directly. Derive
+  separate sub-keys, for example `hmac(key, b"pseudonym")` and `hmac(key, b"login")`.
+- `management.py:106`: policy preview always reads `bank-sqlite` classifications. Accept
+  `connection` the same way discovery does.
+
 ## Current status and review scope
 
 Tasks 1–7 are implemented on `codex/work`. Use the fixed base `7a75586` for review,

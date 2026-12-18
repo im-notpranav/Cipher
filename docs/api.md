@@ -36,7 +36,9 @@ first. FastAPI, JSON only, every path under `/api`.
   `SameSite=Strict`, `Secure` unless `CIPHER_DEV=1`, `Path=/`. Server-side session table in the app
   DB with an 8-hour absolute and 30-minute idle expiry. Logout deletes the row.
 - **CSRF:** every non-GET request must carry header `X-Cipher-CSRF` equal to the `cipher_csrf`
-  cookie (not HttpOnly, set at login). Mismatch: 403 `CSRF`.
+  cookie (not HttpOnly). Mismatch: 403 `CSRF`. Login is a non-GET request too, so a client first
+  calls `GET /api/auth/me`: with no session it returns 401 **and** sets an initial `cipher_csrf`
+  cookie. Login then rotates both cookies; use the new `cipher_csrf` value from then on.
 - **Login throttling:** 5 failed attempts per username per 10 minutes, then 429 `RATE_LIMITED`.
   Failed logins are audited as `LOGIN_FAILED` with the attempted username only if it exists.
 - **Secrets from the environment:** `CIPHER_HMAC_KEY` (required, at least 32 bytes; the app refuses
@@ -119,15 +121,29 @@ interface ApiError { reason_code: string; message: string; column?: string; audi
 
 Compare calls `gateway.run(admin, sql, connection=…, as_role=role)` once per role, so each run is a
 separate `COMPARE` audit event with the admin as actor. A denial for one role is returned in place,
-not as an HTTP error.
+not as an HTTP error. `roles` may contain only `support`, `analyst`, `auditor` and `kyc_officer`,
+each at most once.
+
+**Compare never reads the source database.** `security_admin` has no QUERY_DATA, so comparing on
+real rows would let them read customer data by proxy. The selected `connection` supplies only the
+schema and classifications. The server builds a temporary **synthetic** SQLite database of example
+rows for those columns (`cipher/api/preview_samples.py`), and every role runs against it. Each
+result's `connection`, and its audit event, is `synthetic-<connection>`. The masks per role are
+exactly the ones the real query would get; only the underlying values are invented. To see real
+masked rows for a role, sign in as that role's user and use `POST /api/query`.
 
 ### Discovery
 
 | Method and path | Permission | Body | Returns |
 |---|---|---|---|
-| `GET /api/discovery?connection=` | REVIEW_CLASSIFICATION or EDIT_POLICIES | | `{ scanned_at, classifier_version, columns: ClassificationRecord[] }` with evidence details as fixed templates, never sampled values |
+| `GET /api/discovery?connection=` | REVIEW_CLASSIFICATION or EDIT_POLICIES | | `{ scanned_at, classifier_version, columns: ClassificationRecord[] }` with evidence details as fixed templates, never sampled values. `connection` is **required** (422 without it). |
 | `POST /api/discovery/scan` | RUN_SCAN | `{ connection }` | the same shape; audited `SCAN` |
-| `PATCH /api/discovery/{table}/{column}` | REVIEW_CLASSIFICATION | `{ labels, pii_type, status: "CONFIRMED" \| "OVERRIDDEN" }` | the updated record; audited `CLASSIFICATION_REVIEW` with old and new labels in `detail` |
+| `PATCH /api/discovery/{table}/{column}?connection=` | REVIEW_CLASSIFICATION | `{ labels, pii_type, status: "CONFIRMED" \| "OVERRIDDEN" }` | the updated record; audited `CLASSIFICATION_REVIEW` with old and new labels in `detail`. `connection` is optional, default `bank-sqlite`. |
+
+A reviewer **without** EDIT_POLICIES (the KYC officer) may only make a column stricter: if the
+review would change any querying role's effective rule to anything other than `DENY`, it is
+rejected with 403 `PERMISSION`. Only `security_admin` can release a `NEEDS_REVIEW` column. This
+stops a role that reads data from reclassifying a column to read more of it.
 
 ### Policies
 
@@ -135,7 +151,7 @@ not as an HTTP error.
 |---|---|---|---|
 | `GET /api/policies` | EDIT_POLICIES or VIEW_AUDIT | | `RolePolicy[]` (current versions) |
 | `GET /api/policies/{role}/versions` | EDIT_POLICIES or VIEW_AUDIT | | `[{ version, changed_at, changed_by }]` |
-| `PUT /api/policies/{role}` | EDIT_POLICIES | `RolePolicy` without `version` | the stored policy with `version + 1`; audited `POLICY_CHANGE`, detail `"support v4 -> v5"`. Rejected with 400 `INVALID_POLICY` if `unreviewed_rule` is not DENY. |
+| `PUT /api/policies/{role}` | EDIT_POLICIES | `RolePolicy` without `version` | the stored policy with `version + 1`; audited `POLICY_CHANGE`, detail `"support v4 -> v5"`. Rejected with 400 `INVALID_POLICY` if `unreviewed_rule` is not DENY, if `role` differs from the path, or if `permissions` differ from the stored ones (permissions are fixed per role so no one can grant themselves more). |
 | `POST /api/policies/preview` | EDIT_POLICIES | `{ policy: RolePolicy, columns: string[] }` | `{ columns: ResultColumn[], rows: Cell[][] }` |
 
 Preview never touches source data. It masks the built-in **synthetic** example row for each
