@@ -49,7 +49,7 @@ Cipher sits between the employee and the database:
 | Expected outcome | What Cipher does | How to see it |
 |---|---|---|
 | 1. Automatic classification | Combines schema clues with sampled-value detectors for Indian identifiers: PAN, Aadhaar (Verhoeff check), IFSC, mobile, card (Luhn check), UPI, GSTIN, passport, voter ID, email and date of birth. Uncertain columns go to a review queue and are denied until reviewed. | `cipher scan --benchmark` scores the scan against hand-labelled ground truth (`tests/ground_truth.csv`, `tests/ground_truth_saffron.csv`). Results: [discovery report](docs/reports/discovery.md), [Saffron report](docs/reports/saffron.md), [validation report](docs/reports/validation.md). The badly named `kyc.field_04` is found as Aadhaar. |
-| 2. Role-based masking | Parses each query with SQLGlot and replaces every table with a **masked subquery**. `WHERE`, `JOIN`, `ORDER BY` and `GROUP BY` therefore see only masked values. Actions: full, partial, redact, keyed hash (HMAC-SHA256), aggregate-only (groups of at least *k*), free-text scrub and deny. | The **Compare** screen runs one query as support, analyst, auditor and KYC officer side by side. See [role queries](docs/role-queries.md). |
+| 2. Role-based masking | Parses each query with SQLGlot and replaces every table with a **masked subquery**. `WHERE`, `JOIN`, `ORDER BY` and `GROUP BY` therefore see only masked values. Actions: full, partial, redact, keyed hash (HMAC-SHA256), aggregate-only (groups of at least *k*), free-text scrub and deny. | The **Compare** screen runs one query as support, analyst, auditor and KYC officer side by side. The console's **Under the hood** panel shows each pipeline stage and the masked SQL sent to the database, with typed values shown as `?`. See [role queries](docs/role-queries.md). |
 | 3. Two engines and integrity | SQLite (`mode=ro` and `PRAGMA query_only`) and PostgreSQL 17 (SELECT-only role and `default_transaction_read_only`). Per-table schema hash, row count and an order-independent content fingerprint that matches across engines. | `cipher integrity --baseline`, then `cipher integrity` after the session. `tests/postgres/live.py` compares both engines. |
 | 4. Audit trail | Logs every query, comparison, sign-in, scan, review and policy change in a hash-chained table in a **separate** app database. The log stores the literal-free normalised query, never raw SQL, values or rows. If the audit write fails, no data is returned. | `cipher audit verify`, `GET /api/audit/verify` and the **Audit** screen. |
 
@@ -171,7 +171,7 @@ described in [docs/api.md](docs/api.md).
    `FINANCIAL_CONFIDENTIAL` columns.
 2. **Compare:** run one query as support and as auditor.
 3. Run a denied request, for example a filter on a hashed column. The gateway refuses it with a
-   reason code.
+   reason code, and **Under the hood** shows the stage that stopped it.
 4. Repeat the query on the PostgreSQL connection.
 5. **Audit** and **Integrity:** show the audit chain and the before-and-after fingerprints.
 
@@ -190,9 +190,9 @@ The ruff rules live in `pyproject.toml`, so every machine runs the same checks. 
 repository passes them. GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml))
 runs the lint, format, test and web build steps on every push to `main`.
 
-The Python suite has 251 tests: contract tests, the gateway specification, an attack catalogue
+The Python suite has 256 tests: contract tests, the gateway specification, an attack catalogue
 ([tests/attacks/CATALOGUE.md](tests/attacks/CATALOGUE.md)), API, discovery, migrations and
-packaging. On a fresh clone without the official pack, 221 pass and the 30 tests that need the
+packaging. On a fresh clone without the official pack, 226 pass and the 30 tests that need the
 pack are skipped. Load the pack with `data/load_saffron.py` to run them.
 
 Further checks:
