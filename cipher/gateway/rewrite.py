@@ -17,7 +17,10 @@ def rewrite(tree: exp.Expression, plan: Plan, dialect: str) -> str:
                 fields.append(masked(name, rule, dialect).as_(name, quoted=True))
         if not fields:
             deny(D.COLUMN_DENIED)
-        inner = exp.select(*fields).from_(exp.Table(this=exp.to_identifier(table.name, quoted=True)))
+        physical = exp.Table(this=exp.to_identifier(table.name, quoted=True))
+        if dialect == "postgres":
+            physical.set("db", exp.to_identifier("public", quoted=True))
+        inner = exp.select(*fields).from_(physical)
         if dialect == "sqlite" and tree.find(exp.Join):
             # Prevent flattening so SQLite can index the materialized masked join keys.
             inner = inner.limit(-1).offset(0)

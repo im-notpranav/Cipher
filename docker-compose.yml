@@ -1,0 +1,27 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: cipher_demo
+      POSTGRES_USER: cipher_bootstrap
+      POSTGRES_PASSWORD: ${CIPHER_PG_BOOTSTRAP_PASSWORD:?Set a random local bootstrap password}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --locale=C --encoding=UTF8"
+    command:
+      - postgres
+      - -c
+      - cluster_name=cipher_disposable_demo
+      - -c
+      - log_statement=none
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_min_messages=panic
+    ports:
+      - "127.0.0.1:${CIPHER_PG_PORT:-55437}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data:size=512m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "cipher_bootstrap", "-d", "cipher_demo"]
+      interval: 2s
+      timeout: 3s
+      retries: 35

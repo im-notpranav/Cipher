@@ -179,6 +179,13 @@ Full system: `docs/design.md`. The short version:
 
 ## 5. Phases and gates
 
+**Status on 18 Dec 2026.** Codex completed the seven backend tasks for phases 2 and 3.
+SQLite and PostgreSQL 17 returned matching masked results and matching fingerprints on
+the synthetic bank. Claude Code's independent review remains pending. Phase 4 UI integration
+and browser verification have not started in this worktree. See [the review handoff](handoff.md),
+[the discovery benchmark](reports/discovery.md) and [the live test guide](postgres.md).
+AGENTS.md records the current ownership split and supersedes the original assignments below.
+
 Do not start the next phase until its gate passes. At every gate, merge both branches into `main`,
 then update both worktrees from `main`.
 

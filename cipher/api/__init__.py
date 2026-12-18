@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
+from cipher.adapters.postgres import PostgresAdapter
 from cipher.adapters.sqlite import SQLiteAdapter
 from cipher.audit import SqliteAuditSink
 from cipher.contracts import (
@@ -41,13 +42,28 @@ class Runtime:
         self.source = source
         self.audit = SqliteAuditSink(self.path, source_paths=(source,))
         self.adapters: dict[str, DatabaseAdapter] = {"bank-sqlite": SQLiteAdapter(source)}
+        dsn = os.getenv("CIPHER_PG_DSN")
+        self.pg = PostgresAdapter(dsn) if dsn else None
+        if self.pg:
+            self.adapters[self.pg.connection] = self.pg
         self.dummy = auth.hasher.hash(secrets.token_urlsafe())
         self.scrubber = TextScrubber()
         initialize(self.path)
 
     def integrity_sources(self) -> dict[str, str]:
         revision = SQLiteAdapter(self.source).file_revision()
-        return {"bank-sqlite": f"{sqlite_identity(self.source)}:{revision}"}
+        sources = {"bank-sqlite": f"{sqlite_identity(self.source)}:{revision}"}
+        if self.pg:
+            sources[self.pg.connection] = self.pg.identity
+        return sources
+
+    def cache_revision(self) -> str | None:
+        return self.pg.revision() if self.pg else None
+
+    def identity(self, connection: str) -> str:
+        if self.pg and connection == self.pg.connection:
+            return self.pg.identity
+        return sqlite_identity(self.source)
 
     def adapter(self, connection: str) -> DatabaseAdapter:
         if connection not in self.adapters:
@@ -55,7 +71,7 @@ class Runtime:
         return self.adapters[connection]
 
     def scan_data(self, db: sqlite3.Connection, connection: str) -> dict[str, Any]:
-        at, version, records = read_scan(db, connection, identity=sqlite_identity(self.source))
+        at, version, records = read_scan(db, connection, identity=self.identity(connection))
         return dict(scanned_at=at, classifier_version=version, columns=records)
 
     def records(self, db: sqlite3.Connection, connection: str) -> dict[str, ClassificationRecord]:
@@ -63,9 +79,9 @@ class Runtime:
 
     def scan(self, actor: Principal, connection: str) -> dict[str, Any]:
         classifier = Classifier()
-        identity = sqlite_identity(self.source)
+        identity = self.identity(connection)
         records = classifier.classify(self.adapter(connection))
-        if identity != sqlite_identity(self.source):
+        if identity != self.identity(connection):
             raise Failure("ENGINE_ERROR", 502)
         with database(self.path, write=True) as db:
             save_scan(db, connection, classifier.version, records, identity=identity)

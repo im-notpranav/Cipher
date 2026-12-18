@@ -1,3 +1,50 @@
+# Cipher handoff to Claude Code · 2026-12-18
+
+## Current status and review scope
+
+Tasks 1–7 are implemented on `codex/work`. Use the fixed base `7a75586` for review,
+including after the merge into main. Run `git diff 7a75586..codex/work` and
+`git log --oneline 7a75586..codex/work`. The prior blocker notes below are historical.
+Claude's independent review and sign-off are pending. No changes to `tests/gateway/`,
+`docs/api.md` or the web app were made in these tasks.
+
+**Verification.** The standard suite passed 211 tests. The separate live suite passed 76,
+including the 73 gateway spec cases collected again. Both emitted the Starlette TestClient
+warning about httpx. Each task had three read-only Codex review rounds. Verify the last
+round's fixes for schema replacement, mixed-case identifiers and decimal precision in the
+live suite. PostgreSQL uses a local decimal context for fingerprinting. The frozen
+contract remains unchanged after task 1.
+
+| Task | Commit | What to inspect |
+|---|---|---|
+| 1 | d09aedf | Contract 1.1.0 and regression tests. The approved test change supplies known identifiers. |
+| 2 | e686ae6 | SQLite read-only access and the atomic hash-chained audit sink |
+| 3 | 7391d41 | Gateway rewrite and attack tests |
+| 4 | 73423ad | Classifier, persisted reviews and discovery report |
+| 5 | 36f4112 | Sessions, API, CLI, synthetic comparison, policy edits and Postman collection |
+| 6 | 01123fe | Integrity baselines, audit rollback and stale report detection |
+| 7 | HEAD of this handoff | PostgreSQL 17, disposable loader, role checks and cross-engine verification |
+
+**Claude Code review requested.** Start with `cipher/gateway/__init__.py` and trace the
+masked subquery rewrite through projection-only HASH/SCRUB, aggregation suppression,
+joins and nested scopes on both dialects. Check that every query audits before release.
+Review the later customer_id USING change and schema qualification as well as task 3.
+Check policy edits, classification reviews, session authority and the synthetic comparison
+boundary. Please record any reproducer and file/line in this handoff for Codex.
+
+**API doc follow-up for Claude.** Document the initial CSRF cookie from GET /api/auth/me,
+the synthetic-only comparison connection, and the optional discovery review query parameter
+`connection` (default bank-sqlite). The web screens remain sample-based. Phase 4 UI wiring,
+browser tests and screenshots are still ahead. The original phase 3 follow-up notes below
+remain relevant for general datasets beyond the stand-in.
+
+See [PostgreSQL setup and verification](postgres.md). The live suite reuses the protected
+gateway cases with a PostgreSQL fixture, compares successful queries against SQLite,
+and verifies the generated bank separately. Local testing uses disposable containers.
+No credentials or generated databases belong in Git.
+
+---
+
 # Phase 0 contract review for Claude Code
 
 Codex reviewed commit `5d4b9df` on 2026-12-17. Claude Code owns the contract decisions below. Please resolve the high-severity items before freezing the interfaces. Duet was unavailable, so joint sign-off remains pending.
@@ -104,3 +151,16 @@ in tests/api/test_api.py, including the web comparison join and an edited policy
 should document this interpretation in docs/api.md. Clients should GET /api/auth/me before
 login to obtain the initial CSRF cookie, then use the rotated cookie after login.
 Permissions are fixed to the documented role matrix to prevent self-grants.
+
+## Task 7 Docker blocker resolved on 2026-12-18
+
+Codex committed task 5 as 36f4112 and task 6 as 01123fe on codex/work. Both tasks had
+three read-only reviews. The final full suite passed 211 tests with one Starlette test
+client deprecation warning. All nine SQLite table fingerprints and the database file
+SHA-256 stayed unchanged. Rerun cipher scan for existing app databases because scans
+now include source identity. Use cipher integrity --baseline to record the initial state.
+
+Docker initially failed with Virtual Machine Platform disabled. After it was enabled,
+`docker info` reported Linux engine 29.10.1. The live checks used PostgreSQL 17 Alpine.
+The nine-table bank produced matching SQLite and PostgreSQL digests and matching auditor
+query results. The original SQLite file and the protected gateway tests remain unchanged.

@@ -24,7 +24,7 @@ def latest(rt: "Runtime") -> dict[str, Any]:
     if row:
         cached = json.loads(row[0])
         try:
-            if cached.get("sources") == rt.integrity_sources():
+            if cached.get("sources") == rt.integrity_sources() and cached.get("revision") == rt.cache_revision():
                 return cached["report"]
         except (OSError, QueryDenied):
             pass
@@ -39,15 +39,17 @@ def matches(report: dict[str, Any]) -> bool:
 
 def check(rt: "Runtime", actor: Principal, *, establish: bool = False) -> dict[str, Any]:
     sources = rt.integrity_sources()
+    revision = rt.cache_revision()
     snapshots = snapshots_for(rt)
     confirmed = snapshots_for(rt)
     if any(confirmed[name].digest != snapshot.digest for name, snapshot in snapshots.items()):
         raise ValueError("Source changed during integrity check")
     with database(rt.path, write=True) as db:
-        if sources != rt.integrity_sources():
+        if sources != rt.integrity_sources() or revision != rt.cache_revision():
             raise ValueError("Source changed during integrity check")
         if establish:
-            db.executemany("INSERT OR REPLACE INTO baselines VALUES(?,?)",
+            db.execute("DELETE FROM baselines")
+            db.executemany("INSERT INTO baselines VALUES(?,?)",
                            ((name, snapshot.model_dump_json()) for name, snapshot in snapshots.items()))
         prior = {name: IntegritySnapshot.model_validate_json(raw)
                  for name, raw in db.execute("SELECT connection,snapshot FROM baselines")}
@@ -60,7 +62,7 @@ def check(rt: "Runtime", actor: Principal, *, establish: bool = False) -> dict[s
         report = dict(baseline_at=baseline, connections=connections,
                       cross_engine_match=len({s.engine for s in snapshots.values()}) > 1
                       and len({s.digest for s in snapshots.values()}) == 1)
-        cached = json.dumps(dict(sources=sources, report=report))
+        cached = json.dumps(dict(sources=sources, report=report, revision=revision))
         db.execute("INSERT OR REPLACE INTO integrity VALUES(1,?)", (cached,))
         detail = "Baseline recorded" if establish else "Integrity checked"
         rt.audit.append_in_transaction(db, event(actor, AuditAction.INTEGRITY_CHECK, detail))

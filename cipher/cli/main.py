@@ -29,7 +29,16 @@ def main() -> None:
 
 @app.command()
 def scan(connection: str = "bank-sqlite", benchmark: bool = False) -> None:
-    """Scan the configured SQLite source into the separate app database."""
+    """Scan one configured source into the separate app database."""
+    if connection == "bank-postgres" and not benchmark:
+        try:
+            actor = Principal(user_id="local-cli", display_name="Local CLI", role="security_admin")
+            result = Runtime().scan(actor, connection)
+        except Exception:
+            typer.echo("Scan unavailable", err=True)
+            raise typer.Exit(1) from None
+        typer.echo(f"{connection} scanned {len(result['columns'])} columns")
+        return
     source = Path(os.getenv("CIPHER_SQLITE_PATH", "data/bank.sqlite")).resolve()
     if connection != "bank-sqlite" or (benchmark and source != (ROOT / "data/bank.sqlite").resolve()):
         raise typer.Exit(2)

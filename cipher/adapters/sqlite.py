@@ -111,6 +111,15 @@ class SQLiteAdapter:
         return [row[0] for row in result.rows]
 
     @_safe
+    def stream_to(self, table: TableInfo, consume: Callable[[tuple[Cell, ...]], None]) -> None:
+        """Stream the synthetic loader input over the same read-only connection."""
+        with self._open() as db:
+            db.set_authorizer(_authorize)
+            fields = ", ".join(_quote(c.name) for c in table.columns)
+            for row in db.execute(f"SELECT {fields} FROM {_quote(table.name)}"):
+                consume(row)
+
+    @_safe
     def fingerprint(self, table: str) -> TableFingerprint:
         with self._open() as db:
             columns = self._columns(db, table)
