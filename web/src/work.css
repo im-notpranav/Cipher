@@ -234,3 +234,85 @@ dialog.sheet:not([open]) {
     transition: none;
   }
 }
+
+.decisions details {
+  border-top: 1px solid var(--hairline);
+  padding-block: 10px;
+}
+.decisions summary {
+  padding: 4px 0;
+}
+.decisions summary small {
+  display: inline;
+  margin-left: 6px;
+}
+.decisions details[open] summary {
+  margin-bottom: 6px;
+}
+.decisions code,
+.lab strong,
+.lab span {
+  overflow-wrap: anywhere;
+}
+.mask-tag,
+.lab mark {
+  color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 10%, var(--color-panel));
+}
+.mask-tag {
+  display: inline-block;
+  border-radius: 8px;
+  font-size: 13px;
+  padding: 4px 8px;
+  width: fit-content;
+}
+.lab .sample-grid {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding-inline: 12px;
+}
+.lab .sample-grid strong,
+.lab .pair strong {
+  font: 500 14px/1.45 var(--font-mono);
+}
+.lab input[type='range'] {
+  display: block;
+  width: 100%;
+  accent-color: var(--color-accent);
+}
+.lab button:focus-visible,
+.decisions summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+@media (max-width: 680px) {
+  .lab div.sample-grid {
+    display: none;
+  }
+  .lab button.sample-grid {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .lab .sample-grid strong {
+    grid-column: 1/-1;
+  }
+  .lab .sample-grid strong::before {
+    content: 'Output  →  ';
+    color: var(--color-ink-2);
+  }
+}
+
+.lab .inline-decision {
+  display: none;
+}
+@media (max-width: 960px) {
+  .lab .inline-decision {
+    display: block;
+    grid-column: 1/-1;
+    border-top: 1px solid var(--hairline);
+    padding-top: 8px;
+  }
+}

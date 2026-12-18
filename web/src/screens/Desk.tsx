@@ -1,59 +1,73 @@
 import { useState, useRef, type FormEvent } from 'react'
 import { MagnifyingGlassIcon, ShieldCheckIcon } from '@phosphor-icons/react'
 import { useSession } from '../lib/session'
-import { post, label, titles, message, type Workspace, type SearchResult } from '../lib/work'
+import {
+  classification,
+  decision,
+  techniques,
+  post,
+  label,
+  titles,
+  message,
+  type Workspace,
+  type SearchResult,
+} from '../lib/work'
 import { ResultTable } from '../components/Results'
-import { explain } from '../lib/roles'
+import { ROLE_NAME, explain } from '../lib/roles'
 import { api, type ResultColumn } from '../lib/api'
 
-function Trace({ result: r, expanded }: { result: SearchResult; expanded: boolean }) {
-  const [index, setIndex] = useState(0)
-  const column = r.columns[index] ?? r.columns[0]
+function Trace({ result: r, columnName }: { result: SearchResult; columnName: (key: string) => string }) {
+  const firstProtected = Math.max(
+    0,
+    r.columns.findIndex((field) => field.action !== 'FULL'),
+  )
+  const counts = new Map<ResultColumn['action'], number>()
+  for (const c of r.columns) counts.set(c.action, (counts.get(c.action) ?? 0) + 1)
   return (
-    <aside className="sheet">
-      <details open={expanded}>
-        <summary>How masking worked</summary>
-        <ol className="trace">
-          {[
-            ['Verified your role', 'Your session identifies you as ' + label(r.role) + '.'],
-            [
-              'Checked the rules',
-              'Applied policy version ' + r.policy_version + ' to ' + r.columns.length + ' fields.',
-            ],
-            [
-              'Protected the result',
-              r.columns.filter((c) => c.action !== 'FULL').length +
-                ' fields have restrictions. ' +
-                (r.suppressed_groups ? r.suppressed_groups + ' small groups were suppressed.' : ''),
-            ],
-            ['Recorded access', 'Audit event #' + r.audit_seq + ' · ' + r.audit_hash],
-          ].map(([title, body], i) => (
-            <li key={title}>
-              <span>{i + 1}</span>
-              <div>
-                <b>{title}</b>
-                <p>{body}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-        <details>
-          <summary>Inspect a field</summary>
-          <select
-            aria-label="Inspect a field"
-            value={index}
-            onChange={(e) => setIndex(Number(e.target.value))}
-          >
-            {r.columns.map((c, i) => (
-              <option key={c.name} value={i}>
-                {label(c.name)}
-              </option>
-            ))}
-          </select>
-          <p>{explain(column)}</p>
-        </details>
-        <a href="#/learn">Try a fictional example</a>
+    <aside className="sheet decisions">
+      <div>
+        <h2>Why you see this data</h2>
+        <p>
+          {ROLE_NAME[r.role]} · Policy v{r.policy_version}
+        </p>
+      </div>
+      <div className="line">
+        {Array.from(counts, ([action, n]) => (
+          <span className="mask-tag" key={action}>
+            {n} · {techniques[action][0]}
+          </span>
+        ))}
+      </div>
+      {r.suppressed_groups > 0 && (
+        <p>
+          {r.suppressed_groups} small {r.suppressed_groups === 1 ? 'group' : 'groups'} withheld to protect
+          individual records.
+        </p>
+      )}
+      <div>
+        {r.columns.map((c, i) => (
+          <details name="result-field" key={i} open={i === firstProtected}>
+            <summary>
+              {columnName(c.name)} <small>{techniques[c.action][0]}</small>
+            </summary>
+            <small>{classification(c)}</small>
+            <p>{decision(c)}</p>
+            {c.action === 'PARTIAL' && c.name === 'mob_no' && (
+              <p>Use the visible digits to confirm a number supplied by the caller.</p>
+            )}
+          </details>
+        ))}
+      </div>
+      <details>
+        <summary>Audit evidence</summary>
+        <p>
+          Event #{r.audit_seq} · Policy v{r.policy_version}
+        </p>
+        <small>Event hash</small>
+        <code>{r.audit_hash}</code>
+        <small>Query ID · {r.query_id}</small>
       </details>
+      <a href="#/learn">Try a fictional example →</a>
     </aside>
   )
 }
@@ -112,7 +126,6 @@ export function Desk({
     [from, setFrom] = useState(''),
     [until, setUntil] = useState('')
   const revision = useRef(0)
-  const [count, setCount] = useState(0)
   const [receipt, setReceipt] = useState('')
   const fixed = ['segments', 'balances', 'loans', 'volume', 'reviews', 'duplicates'].includes(task)
   const payload = {
@@ -149,7 +162,6 @@ export function Desk({
       const result = await post<SearchResult>('search', payload)
       if (ticket !== revision.current) return
       setResult(result)
-      setCount((n) => n + 1)
       refresh()
     } catch (e) {
       if ((e as { status?: number }).status === 401) expire()
@@ -488,7 +500,7 @@ export function Desk({
                 </div>
               )}
           </section>
-          <Trace key={r.query_id} result={r} expanded={count === 1} />
+          <Trace key={r.query_id} result={r} columnName={columnName} />
         </div>
       )}
     </div>

@@ -52,7 +52,7 @@ const NAV: { id: Route; label: string; icon: ComponentType<IconProps> }[] = [
   { id: 'cases', label: 'Cases & access', icon: ListChecksIcon },
   { id: 'activity', label: 'Privacy timeline', icon: FingerprintIcon },
   { id: 'employees', label: 'Employee permissions', icon: UsersIcon },
-  { id: 'learn', label: 'How masking works', icon: ShieldCheckIcon },
+  { id: 'learn', label: 'Masking Playground', icon: ShieldCheckIcon },
   { id: 'overview', label: 'Overview', icon: SquaresFourIcon },
   { id: 'discovery', label: 'Discovery', icon: MagnifyingGlassIcon },
   { id: 'console', label: 'Console', icon: TerminalWindowIcon },
@@ -220,7 +220,8 @@ function Shell() {
             )}
           >
             <Icon size={21} />
-            {{ desk: 'Workspace', learn: 'Learn', cases: 'Cases' }[id as 'desk' | 'learn' | 'cases'] ?? label}
+            {{ desk: 'Workspace', learn: 'Playground', cases: 'Cases' }[id as 'desk' | 'learn' | 'cases'] ??
+              label}
           </a>
         ))}
         <button

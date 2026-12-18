@@ -403,3 +403,31 @@ def test_evidence(
     assert work["thresholds"] == {"denials": 2, "queries": 30, "requests": 3}
     assert a.post("/api/work/evidence", json={}).json() == work["events"]
     assert a.get("/api/work").json()["events"][0]["action"] == "EXPORT"
+
+
+def test_playground_follows_policy(team: tuple[TestClient, TestClient]) -> None:
+    employee, admin = team
+
+    def mobile() -> dict:
+        response = employee.post("/api/work/simulate", json={"target": "support"})
+        assert response.status_code == 200
+        return next(r for r in response.json() if r["name"] == "mob_no")
+
+    before = mobile()
+    assert before["rule_source"] == "Data type"
+    assert before["pii_type"] == "PHONE" and before["show_last"] == 4
+    assert before["value"] != before["example"]
+    assert before["value"][-4:] == before["example"][-4:]
+    assert before["unreviewed_action"] == "DENY"
+    draft = admin.get("/api/policies/support/versions/1").json()
+    draft.pop("version")
+    draft["column_rules"]["customers.mob_no"] = {"action": "FULL"}
+    assert admin.put("/api/policies/support", json=draft).is_success
+    after = mobile()
+    assert after["policy_version"] == 2 and after["audit_seq"] > before["audit_seq"]
+    assert after["rule_source"] == "Column override"
+    assert after["value"] == after["example"] and after["show_last"] is None
+    rows = admin.post("/api/work/simulate", json={"target": "analyst"}).json()
+    balance = next(r for r in rows if r["name"] == "curr_bal")
+    assert balance["action"] == "AGGREGATE_ONLY"
+    assert balance["min_group"] == 5 and balance["value"] is None

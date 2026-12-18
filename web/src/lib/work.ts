@@ -47,6 +47,15 @@ export interface SearchResult extends MaskingResult {
 export interface Sample {
   name: string
   action: MaskAction
+  pii_type: string | null
+  labels: string[]
+  show_first: number | null
+  show_last: number | null
+  policy_version: number
+  audit_seq: number
+  rule_source: string
+  min_group: number | null
+  unreviewed_action: MaskAction
   example: Cell
   value: Cell
 }
@@ -73,6 +82,8 @@ export const fields: Record<string, string> = {
   customer_id: 'Customer ID',
   cust_nm: 'Customer name',
   mob_no: 'Mobile',
+  ticket_text: 'Ticket text',
+  notes: 'Ticket notes',
   emailid: 'Email address',
   pan_no: 'PAN',
   aadhaar_no: 'Aadhaar',
@@ -95,4 +106,48 @@ export function download(name: string, data: unknown) {
   a.download = name + '.json'
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+export const techniques: Record<MaskAction, [string, string]> = {
+  FULL: ['Full access', 'The role can read this field as supplied.'],
+  PARTIAL: [
+    'Partial masking',
+    'Only approved characters remain visible. Short values may be hidden completely.',
+  ],
+  REDACT: [
+    'Redaction',
+    'A placeholder hides the entire value, even when other fields in the record are visible.',
+  ],
+  HASH: ['Keyed hash', 'A repeatable token lets you match equal inputs without seeing the original text.'],
+  SCRUB: [
+    'Text scrubbing',
+    'Detected identifiers in free text are replaced with tags so the rest of the message stays readable.',
+  ],
+  AGGREGATE_ONLY: [
+    'Group statistics',
+    'Only approved group calculations can be released. Individual values stay hidden.',
+  ],
+  DENY: ['Access denied', 'The policy blocks access to this field. No value is returned.'],
+}
+export function decision(c: Pick<Sample, 'action' | 'show_first' | 'show_last'>) {
+  const keep = [c.show_first && 'first ' + c.show_first, c.show_last && 'last ' + c.show_last]
+    .filter(Boolean)
+    .join(' and ')
+  return c.action === 'PARTIAL' && keep
+    ? 'You can see at most the ' + keep + ' characters. Short values may be fully masked.'
+    : techniques[c.action][1]
+}
+export function classification(c: Pick<Sample, 'pii_type' | 'labels'>) {
+  return (
+    [c.pii_type, ...c.labels]
+      .filter((t): t is string => !!t)
+      .map((t) =>
+        t === 'PII_HIGH'
+          ? 'Highly sensitive personal data'
+          : ['PAN', 'IFSC', 'GSTIN', 'DOB'].includes(t)
+            ? t
+            : label(t.toLowerCase()),
+      )
+      .join(' · ') || 'No sensitivity label returned'
+  )
 }

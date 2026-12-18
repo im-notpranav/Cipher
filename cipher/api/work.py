@@ -8,7 +8,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Request
 from pydantic import Field
 
-from cipher.contracts import DENY, AuditAction, MaskAction, ResultColumn, RolePolicy
+from cipher.contracts import DENY, AuditAction, MaskAction, ResultColumn, ReviewStatus, RolePolicy
 
 from .cases import Input, allow, record
 from .errors import Failure
@@ -220,6 +220,8 @@ def simulate(request: Request, body: Simulation) -> list[dict[str, Any]]:
             "customers.emailid",
             "kyc_records.pan_no",
             "accounts.curr_bal",
+            "support_tickets.ticket_text",
+            "support_tickets.notes",
         ):
             item = records.get(key)
             if not item:
@@ -240,16 +242,36 @@ def simulate(request: Request, body: Simulation) -> list[dict[str, Any]]:
                 else None,
                 show_last=rule.show_last if rule.action == MaskAction.PARTIAL else None,
             )
+            if not policy.table_allowed(item.column.table):
+                origin = "Table access"
+            elif key in policy.column_rules:
+                origin = "Column override"
+            elif item.status is ReviewStatus.NEEDS_REVIEW:
+                origin = "Pending review"
+            elif item.pii_type in policy.pii_type_rules:
+                origin = "Data type"
+            elif item.labels:
+                origin = "Sensitivity labels"
+            else:
+                origin = "Unlabelled field"
             fictional = sample(item)
             rows.append(
                 {
                     "name": info.name,
                     "action": rule.action,
                     "example": fictional,
+                    "policy_version": policy.version,
+                    "rule_source": origin,
+                    "labels": sorted(item.labels),
+                    "pii_type": item.pii_type,
+                    "show_first": info.show_first,
+                    "show_last": info.show_last,
+                    "min_group": rule.min_group if rule.action == MaskAction.AGGREGATE_ONLY else None,
+                    "unreviewed_action": policy.resolve("example.unknown", None).action,
                     "value": rt.mask_sample(fictional, info, rule),
                 }
             )
-        rt.audit.append_in_transaction(
+        receipt = rt.audit.append_in_transaction(
             db,
             event(
                 request.state.actor,
@@ -257,6 +279,8 @@ def simulate(request: Request, body: Simulation) -> list[dict[str, Any]]:
                 "Synthetic preview · " + body.target,
             ),
         )
+    for row in rows:
+        row["audit_seq"] = receipt.seq
     return rows
 
 
