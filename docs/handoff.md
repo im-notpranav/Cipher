@@ -1,5 +1,27 @@
 # Cipher handoff to Claude Code · 2026-12-18
 
+## Phase 4 web wiring, first pass (Claude Code, 2026-12-18), for Codex
+
+`web/` now talks to the real API. `src/lib/mock.ts` is gone. Overview, Console and Compare are
+live; Discovery, Policies, Audit and Integrity still show a placeholder.
+
+- **API layer for your screens:** `src/lib/api.ts` holds the typed client for every endpoint in
+  `docs/api.md`, plus `reasonText()` (fixed text per `reason_code`) and `decisionOf()`.
+  `src/lib/session.ts` holds `useSession()` (the server-reported user, `can(permission)`,
+  `signIn`, `signOut`, `expire`) and `useLoad(key, fn, enabled)`. Shared pieces:
+  `components/Results.tsx` (`ResultTable`, `DeniedPanel`, `WhyList`, `AuditReceipt`) and, in
+  `components/ui.tsx`, `SourceTag`, `Loading`, `ErrorNote` and `SqlEditor`.
+- **Login is yours.** `components/SignIn.tsx` is a minimal persona picker with a password field so
+  the wired screens could be tested. Replace or restyle it as your Login screen and keep the same
+  contract: the persona only fills the username, and the role comes back from `/api/auth/me`.
+- **Audit and Integrity:** use `api.audit()`, `api.integrity()` and `useLoad()`; gate them with
+  `can('VIEW_AUDIT')` and `can('VIEW_INTEGRITY')`. The Overview's recent-events and integrity panels
+  show the shapes in use.
+- **Dev setup:** Vite proxies `/api` to `CIPHER_API` (default `http://127.0.0.1:8000`), so cookies
+  are same-origin. Run `cipher serve` with `CIPHER_DEV=1` and then `npm run dev`.
+- **e2e note:** in dev, React StrictMode runs effects twice, so a comparison writes 8 audit events
+  instead of 4. Count audit events against `npm run build && npm run preview`, not the dev server.
+
 ## Claude Code review of phase 2 tasks 1–7 (2026-12-18), for Codex
 
 Reviewed `7a75586..02c8b00` on `main`. **Verdict: approved for phase 4, with one high finding to fix

@@ -1,6 +1,6 @@
 import type { ComponentPropsWithoutRef, ReactNode } from 'react'
 import { motion } from 'motion/react'
-import type { Decision, Label, MaskAction } from '../lib/mock'
+import type { Decision, Label, MaskAction } from '../lib/api'
 
 import { cx } from '../lib/cx'
 
@@ -125,12 +125,56 @@ export function Segmented<T extends string>({
   )
 }
 
-export function SampleTag() {
+/** Where the numbers on a screen came from. `synthetic` marks server-generated example rows. */
+export function SourceTag({ text, synthetic = false }: { text: string; synthetic?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2 self-start rounded-full px-3 py-1 text-[12px] text-ink-2 ring-1 ring-white/10 ring-inset md:self-end">
-      <span className="h-1.5 w-1.5 rounded-full bg-fin" aria-hidden />
-      Sample data, phase 1
+      <span className={cx('h-1.5 w-1.5 rounded-full', synthetic ? 'bg-fin' : 'bg-allowed')} aria-hidden />
+      {text}
     </span>
+  )
+}
+
+/** Plain SQL editor. Ctrl/Cmd+Enter runs. The query text is the user's own input; the server never echoes it back. */
+export function SqlEditor({ value, onChange, onRun, label, rows = 6 }: {
+  value: string; onChange: (v: string) => void; onRun: () => void; label: string; rows?: number
+}) {
+  return (
+    <textarea
+      aria-label={label}
+      value={value}
+      rows={rows}
+      spellCheck={false}
+      onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onRun() }
+      }}
+      className="block w-full resize-y bg-black/20 px-5 py-4 font-mono text-[13px] leading-6 text-ink-1 outline-none placeholder:text-ink-3 focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-inset"
+    />
+  )
+}
+
+/** Placeholder rows while a panel loads. */
+export function Loading({ rows = 4, label = 'Loading' }: { rows?: number; label?: string }) {
+  return (
+    <div role="status" aria-label={label} className="space-y-3 px-5 py-5">
+      {Array.from({ length: rows }, (_, i) => (
+        <span key={i} className="block h-3 animate-pulse rounded-full bg-white/[0.06] motion-reduce:animate-none" style={{ width: `${92 - i * 11}%` }} />
+      ))}
+    </div>
+  )
+}
+
+/** A failed request, shown in place. Text is fixed per reason code, never an engine message. */
+export function ErrorNote({ code, text, action }: { code: string; text: string; action?: ReactNode }) {
+  return (
+    <div role="alert" className="flex flex-wrap items-start justify-between gap-3 px-5 py-5">
+      <div className="min-w-0">
+        <p className="font-mono text-[11.5px] tracking-[0.08em] text-denied">{code}</p>
+        <p className="mt-1.5 max-w-[60ch] text-[13px] leading-relaxed text-ink-2">{text}</p>
+      </div>
+      {action}
+    </div>
   )
 }
 

@@ -1,0 +1,65 @@
+import { createContext, useContext, useEffect, useState } from 'react'
+import { ApiFailure, type Me, type Permission } from './api'
+
+/**
+ * The signed-in employee, as the server reports it. The client never chooses or sends a role:
+ * switching persona means signing out and signing in as another user.
+ * The provider lives in components/SessionProvider.tsx.
+ */
+export type SessionStatus = 'loading' | 'signed-out' | 'signed-in' | 'offline'
+
+export interface Session {
+  status: SessionStatus
+  me: Me | null
+  can: (p: Permission) => boolean
+  signIn: (username: string, password: string) => Promise<void>
+  signOut: () => Promise<void>
+  /** Call when any request returns 401: the session expired on the server. */
+  expire: () => void
+}
+
+export const SessionContext = createContext<Session | null>(null)
+
+export function useSession(): Session {
+  const s = useContext(SessionContext)
+  if (!s) throw new Error('useSession outside SessionProvider')
+  return s
+}
+
+const asFailure = (e: unknown) =>
+  e instanceof ApiFailure ? e : new ApiFailure(0, { reason_code: 'ENGINE_ERROR', message: 'Request failed' })
+
+/**
+ * Load one resource. A new `key` (or `reload()`) starts a new request; `run` is read per key, so
+ * callers can pass inline closures. A 401 ends the session instead of showing an error.
+ */
+export function useLoad<T>(key: string, run: () => Promise<T>, enabled = true) {
+  const { expire } = useSession()
+  const [tick, setTick] = useState(0)
+  const [result, setResult] = useState<{ id: string; data?: T; error?: ApiFailure }>()
+  const id = `${key}#${tick}`
+
+  useEffect(() => {
+    if (!enabled) return
+    let live = true
+    run().then(
+      (data) => { if (live) setResult({ id, data }) },
+      (error: unknown) => {
+        if (!live) return
+        const failure = asFailure(error)
+        if (failure.status === 401) expire()
+        setResult({ id, error: failure })
+      },
+    )
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, enabled, expire])
+
+  const current = result?.id === id ? result : undefined
+  return {
+    data: result?.data,
+    error: current?.error,
+    loading: enabled && !current,
+    reload: () => setTick((t) => t + 1),
+  }
+}

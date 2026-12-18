@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useReducedMotion } from 'motion/react'
-import type { Cell, MaskAction } from '../lib/mock'
+import type { Cell, MaskAction } from '../lib/api'
 
 /**
  * Renders one value exactly as the server returned it, with hidden characters drawn as bars.
