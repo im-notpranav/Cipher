@@ -1,0 +1,29 @@
+{
+  "dataset_sha256": "8e7434d09b2cafb974499fa64121ad1bd6b6ee5000d587a6ea8cf488afa68dce",
+  "checks": [
+    {
+      "check": "Python tests",
+      "passed": true
+    },
+    {
+      "check": "PostgreSQL and official dataset",
+      "passed": true
+    },
+    {
+      "check": "Web build",
+      "passed": true
+    },
+    {
+      "check": "Web lint",
+      "passed": true
+    },
+    {
+      "check": "Web tests",
+      "passed": true
+    },
+    {
+      "check": "Browser workflows",
+      "passed": true
+    }
+  ]
+}
