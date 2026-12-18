@@ -150,7 +150,10 @@ def test_bank_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         for args in (["seed-users"], ["scan"], ["scan", "--connection", "bank-postgres"]):
             result = runner.invoke(app, args)
             assert result.exit_code == 0, result.output
-        saved = runner.invoke(app, ["integrity", "--baseline"])
+        # Hold the snapshot stable across CLI and API despite background maintenance.
+        with monkeypatch.context() as patch:
+            patch.setattr(PostgresAdapter, "_token", staticmethod(lambda _: "fixed-snapshot"))
+            saved = runner.invoke(app, ["integrity", "--baseline"])
         assert saved.exit_code == 0, saved.output
         report = json.loads(saved.output)
         assert report["cross_engine_match"] and len(report["connections"]) == 2
@@ -159,6 +162,32 @@ def test_bank_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
             client.headers["X-Cipher-CSRF"] = client.cookies["cipher_csrf"]
             assert client.post("/api/auth/login", json=dict(username="farhan", password="test-only")).is_success
             client.headers["X-Cipher-CSRF"] = client.cookies["cipher_csrf"]
+            # Existing reports used one hash per row. Compare across many blocks.
+            import hashlib
+            from psycopg import sql
+
+            pg = client.app.state.runtime.pg
+            expected = hashlib.sha256()
+            with pg._open(60) as db:
+                for name in pg._tables(db):
+                    fields = pg._columns(db, name)
+                    expected.update(hashlib.sha256(repr((name, fields)).encode()).digest())
+                    rows = hashlib.sha256()
+                    query = sql.SQL("SELECT sha256(record_send(t)) FROM {} AS t ORDER BY 1").format(
+                        sql.Identifier("public", name))
+                    for item, in db.execute(query, binary=True):
+                        rows.update(item)
+                    expected.update(rows.digest())
+            with closing(sqlite3.connect(client.app.state.runtime.path)) as db:
+                saved_cache = json.loads(db.execute("SELECT report FROM integrity").fetchone()[0])
+            assert saved_cache["revision"] == expected.hexdigest()
+            # The CLI baseline must survive a fresh API process without scanning rows.
+            with monkeypatch.context() as patch:
+                assert saved_cache["token"] == "fixed-snapshot"
+                patch.setattr(pg, "_token", lambda _: "fixed-snapshot")
+                patch.setattr(pg, "_tables", lambda *_: pytest.fail("unexpected PostgreSQL scan"))
+                assert client.get("/api/overview").json()["integrity_ok"]
+                assert client.get("/api/integrity").json() == report
             connections = client.get("/api/connections").json()
             assert {c["engine"] for c in connections} == {"sqlite", "postgres"}
             assert all(len(c["tables"]) == 9 for c in connections)
@@ -225,6 +254,7 @@ def test_disposable_reader_and_cache(tmp_path: Path, monkeypatch: pytest.MonkeyP
             assert [col.primary_key for col in table.columns] == [True, False]
             integrity.check(rt, actor)
             assert integrity.latest(rt)["connections"]
+            assert rt.pg.token_for(rt.cache_revision()) is None
             writer.execute("INSERT INTO included VALUES(1,2)")
             assert not integrity.latest(rt)["connections"]
             writer.execute("ALTER ROLE cipher_reader SET log_statement='all'")

@@ -79,6 +79,7 @@ class PostgresAdapter:
     def __init__(self, dsn: str, connection: str = "bank-postgres") -> None:
         self.connection = connection
         self._dsn = dsn
+        self._cached_revision: tuple[str, str] | None = None
         self.identity = ""
         self._bind()
 
@@ -87,23 +88,59 @@ class PostgresAdapter:
         with self._open():
             pass
 
+    def token_for(self, revision: str | None) -> str | None:
+        """Only persist a snapshot observed in the same transaction as the digest."""
+        cached = self._cached_revision
+        return cached[0] if cached and cached[1] == revision else None
+
+    @staticmethod
+    def _token(db: psycopg.Connection) -> str | None:
+        # Only reuse a digest for the same idle MVCC snapshot. Row security
+        # policies can depend on time or session state even without writes.
+        row = db.execute("""
+            SELECT s::text FROM pg_current_snapshot() AS s
+            WHERE pg_snapshot_xmin(s) = pg_snapshot_xmax(s)
+              AND NOT pg_is_in_recovery()
+              AND NOT EXISTS (SELECT FROM pg_class WHERE relnamespace='public'::regnamespace
+                              AND (relrowsecurity OR relpersistence='u'))
+        """).fetchone()
+        return row[0] if row else None
+
     @_safe
-    def revision(self) -> str:
+    def revision(self, *, previous: str | None = None, token: str | None = None) -> str:
         """Cache token for just the visible source, including unlogged tables."""
         digest = hashlib.sha256()
         with self._open(60) as db:
+            current = self._token(db)
+            cached = self._cached_revision
+            if current is not None:
+                if cached and cached[0] == current:
+                    return cached[1]
+                if previous and token == current:
+                    return previous
             for name in self._tables(db):
                 fields = self._columns(db, name)
                 digest.update(hashlib.sha256(repr((name, fields)).encode()).digest())
                 rows = hashlib.sha256()
-                query = sql.SQL("SELECT sha256(record_send(t)) FROM {} AS t ORDER BY 1").format(
-                    sql.Identifier("public", name))
+                # Preserve the original sorted byte stream, in blocks of at most
+                # 128 KiB, to avoid decoding a Python object for every bank row.
+                query = sql.SQL("""
+                    SELECT string_agg(h, ''::bytea ORDER BY h)
+                    FROM (
+                        SELECT h, (row_number() OVER (ORDER BY h) - 1) / 4096 AS block_id
+                        FROM (SELECT sha256(record_send(t)) AS h FROM {} AS t) AS hashes
+                    ) AS blocks
+                    GROUP BY block_id ORDER BY block_id
+                """).format(sql.Identifier("public", name))
                 with db.cursor(name="cipher_revision", binary=True) as cur:
                     cur.execute(query)
                     for item, in cur:
                         rows.update(item)
                 digest.update(rows.digest())
-        return digest.hexdigest()
+        result = digest.hexdigest()
+        if current is not None:
+            self._cached_revision = (current, result)
+        return result
 
     @contextmanager
     def _open(self, timeout_s: float = 10.0) -> Iterator[psycopg.Connection]:

@@ -24,8 +24,11 @@ def latest(rt: "Runtime") -> dict[str, Any]:
     if row:
         cached = json.loads(row[0])
         try:
-            if cached.get("sources") == rt.integrity_sources() and cached.get("revision") == rt.cache_revision():
-                return cached["report"]
+            if cached.get("sources") == rt.integrity_sources():
+                previous = cached.get("revision")
+                current = rt.pg.revision(previous=previous, token=cached.get("token")) if rt.pg else None
+                if previous == current:
+                    return cached["report"]
         except (OSError, QueryDenied):
             pass
     return dict(baseline_at=None, connections=[], cross_engine_match=False)
@@ -62,7 +65,8 @@ def check(rt: "Runtime", actor: Principal, *, establish: bool = False) -> dict[s
         report = dict(baseline_at=baseline, connections=connections,
                       cross_engine_match=len({s.engine for s in snapshots.values()}) > 1
                       and len({s.digest for s in snapshots.values()}) == 1)
-        cached = json.dumps(dict(sources=sources, report=report, revision=revision))
+        token = rt.pg.token_for(revision) if rt.pg else None
+        cached = json.dumps(dict(sources=sources, report=report, revision=revision, token=token))
         db.execute("INSERT OR REPLACE INTO integrity VALUES(1,?)", (cached,))
         detail = "Baseline recorded" if establish else "Integrity checked"
         rt.audit.append_in_transaction(db, event(actor, AuditAction.INTEGRITY_CHECK, detail))
