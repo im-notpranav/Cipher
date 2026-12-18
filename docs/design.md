@@ -76,6 +76,11 @@ swap is captured, `.theme-swapping` turns CSS transitions off, so `transition-co
 on their new colours at once. Without the API, `.theme-fading` crossfades colours for 320ms. With
 reduced motion, the reveal becomes a 240ms crossfade.
 
+**Bulk review.** Discovery's "Review all" panel (security admin only) proposes a decision for
+every `NEEDS_REVIEW` column (`web/src/lib/autoReview.ts`), lists each with a one-line reason and a
+checkbox, and applies them through the normal review endpoint with a progress bar. Proposals lean
+strict: anything that may hold a person's details becomes PII high.
+
 **Loading.** The boot loader in `index.html` paints before any script: the C draws itself, the
 database layers light in turn, a comet runs the orbit (behind the C on its far side) and pixels
 dissolve to the right. `useDismissBoot` (`web/src/lib/boot.ts`) fades it out once the session is

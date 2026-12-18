@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { ArrowsClockwiseIcon, CheckIcon, LockSimpleIcon, MagnifyingGlassIcon } from '@phosphor-icons/react'
+import { ArrowsClockwiseIcon, CheckIcon, ListChecksIcon, LockSimpleIcon, MagnifyingGlassIcon } from '@phosphor-icons/react'
+import { propose, type Proposal } from '../lib/autoReview'
 import {
   Button, EmptyState, ErrorNote, FIELD, Glass, LabelChip, Loading, PageHeader, PanelTitle, Segmented, SourceTag, Toggle,
 } from '../components/ui'
@@ -37,6 +38,7 @@ export function Discovery({ connection }: { connection?: Connection }) {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
   const [scan, setScan] = useState<{ busy: boolean; error?: ApiFailure }>({ busy: false })
+  const [notice, setNotice] = useState<string | null>(null)
 
   const columns = useMemo(() => load.data?.columns ?? [], [load.data])
   const counts = useMemo(() => ({
@@ -131,6 +133,16 @@ export function Discovery({ connection }: { connection?: Connection }) {
               </div>
             ))}
           </dl>
+
+          {can('EDIT_POLICIES') && counts.review > 0 && connection && (
+            <BulkReview pending={columns.filter((c) => c.status === 'NEEDS_REVIEW')} connection={connection}
+              onDone={(summary) => { setNotice(summary); load.reload() }} />
+          )}
+          {notice && (
+            <p role="status" className="mb-6 flex items-center gap-2 text-[13px] text-ink-2">
+              <CheckIcon size={15} weight="bold" className="text-allowed" /> {notice}
+            </p>
+          )}
 
           <div className="grid items-start gap-6 xl:grid-cols-12">
             <Glass className="min-w-0 overflow-hidden xl:col-span-8">
@@ -240,6 +252,161 @@ export function Discovery({ connection }: { connection?: Connection }) {
         </>
       )}
     </>
+  )
+}
+
+type Job = { connection: string; record: ClassificationRecord; proposal: Proposal }
+type Run = { done: number; total: number; failed: string[]; finished: boolean }
+
+/**
+ * Review every pending column in one pass. Each column gets a proposed decision (lib/autoReview.ts);
+ * nothing changes until the admin applies it, and the server audits each column separately.
+ * The same columns can be decided on every other connection too, each from its own record.
+ */
+function BulkReview({ pending, connection, onDone }: {
+  pending: ClassificationRecord[]; connection: Connection; onDone: (summary: string) => void
+}) {
+  const { expire } = useSession()
+  const connections = useLoad('connections', api.connections)
+  const [open, setOpen] = useState(false)
+  const [skip, setSkip] = useState<Set<string>>(() => new Set())
+  const [everywhere, setEverywhere] = useState(true)
+  const [run, setRun] = useState<Run | null>(null)
+
+  const rows = useMemo(() => pending.map((record) => ({ record, proposal: propose(record) })), [pending])
+  const others = (connections.data ?? []).filter((c) => c.id !== connection.id)
+  const chosen = rows.filter((r) => !skip.has(keyOf(r.record)))
+  const hidden = chosen.filter((r) => r.proposal.restricted).length
+  const busy = !!run && !run.finished
+
+  const apply = async () => {
+    const picked = new Set(chosen.map((r) => keyOf(r.record)))
+    const jobs: Job[] = chosen.map(({ record, proposal }) => ({ connection: connection.id, record, proposal }))
+    setRun({ done: 0, total: jobs.length, failed: [], finished: false })
+    try {
+      if (everywhere) {
+        for (const other of others) {
+          const data = await api.discovery(other.id)
+          for (const record of data.columns) {
+            if (record.status === 'NEEDS_REVIEW' && picked.has(keyOf(record))) {
+              jobs.push({ connection: other.id, record, proposal: propose(record) })
+            }
+          }
+        }
+      }
+    } catch (e) {
+      if (asFailure(e).status === 401) return expire()
+    }
+    const failed: string[] = []
+    for (const [i, { connection: id, record, proposal }] of jobs.entries()) {
+      try {
+        await api.review(id, record.column.table, record.column.column,
+          { labels: proposal.labels, pii_type: proposal.pii_type, status: proposal.status })
+      } catch (e) {
+        if (asFailure(e).status === 401) return expire()
+        failed.push(`${id}: ${keyOf(record)}`)
+      }
+      setRun({ done: i + 1, total: jobs.length, failed: [...failed], finished: false })
+    }
+    setRun({ done: jobs.length, total: jobs.length, failed, finished: true })
+    setOpen(false)
+    const engines = new Set(jobs.map((j) => j.connection)).size
+    onDone(`Reviewed ${jobs.length - failed.length} of ${jobs.length} columns on ${engines} ${engines === 1 ? 'database' : 'databases'}.`
+      + (failed.length ? ` Failed: ${failed.join(', ')}.` : ' Each one is in the audit log.'))
+  }
+
+  const toggle = (key: string, on: boolean) =>
+    setSkip((s) => { const n = new Set(s); if (on) n.delete(key); else n.add(key); return n })
+
+  return (
+    <Glass className="mb-6 overflow-hidden">
+      <div className="flex flex-col gap-4 px-5 py-4 md:flex-row md:items-center md:justify-between">
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-review/10 text-review ring-1 ring-review/30 ring-inset" aria-hidden>
+            <ListChecksIcon size={18} />
+          </span>
+          <div>
+            <p className="text-[14px] text-ink-1">{pending.length} columns are denied for every role until they are reviewed</p>
+            <p className="mt-0.5 max-w-[68ch] text-[12.5px] leading-relaxed text-ink-3">
+              Review all proposes a decision for each one from its name, type and sampled values. Columns that may hold a
+              person's details stay hidden. Nothing changes until you apply, and every column is audited.
+            </p>
+          </div>
+        </div>
+        <Button variant={open ? 'ghost' : 'primary'} onClick={() => setOpen((o) => !o)} disabled={busy} aria-expanded={open}>
+          {open ? 'Close' : 'Review all'}
+        </Button>
+      </div>
+
+      {run && (
+        <div className="border-t hairline px-5 py-3" role="status" aria-live="polite">
+          <div className="h-1 overflow-hidden rounded-full bg-fg/8" aria-hidden>
+            <div className="h-full rounded-full bg-accent transition-[width] duration-200" style={{ width: `${run.total ? (run.done / run.total) * 100 : 100}%` }} />
+          </div>
+          <p className="mt-2 text-[12.5px] text-ink-2">
+            {run.finished
+              ? `Reviewed ${run.total - run.failed.length} of ${run.total} columns.${run.failed.length ? ` Failed: ${run.failed.join(', ')}.` : ''}`
+              : `Reviewing ${run.done} of ${run.total}…`}
+          </p>
+        </div>
+      )}
+
+      {open && (
+        <div className="border-t hairline">
+          <div className="max-h-[420px] overflow-auto">
+            <table className="w-full min-w-[640px] border-collapse text-left">
+              <thead className="sticky top-0 bg-panel/95 backdrop-blur">
+                <tr className="text-[12px] text-ink-3">
+                  <th scope="col" className="w-10 px-5 py-2.5 font-normal"><span className="sr-only">Include</span></th>
+                  <th scope="col" className="px-3 py-2.5 font-normal">Column</th>
+                  <th scope="col" className="px-3 py-2.5 font-normal">Decision</th>
+                  <th scope="col" className="px-5 py-2.5 font-normal">Why</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(({ record, proposal }) => {
+                  const key = keyOf(record)
+                  const on = !skip.has(key)
+                  return (
+                    <tr key={key} className={cx('border-t hairline', !on && 'opacity-50')}>
+                      <td className="px-5 py-2">
+                        <input type="checkbox" checked={on} disabled={busy} onChange={(e) => toggle(key, e.target.checked)}
+                          aria-label={`Include ${key}`} className="h-4 w-4 accent-[var(--color-accent)]" />
+                      </td>
+                      <td className="px-3 py-2 font-mono text-[12.5px] text-ink-1">{key}</td>
+                      <td className="px-3 py-2">
+                        <span className="flex flex-wrap items-center gap-1">
+                          {proposal.labels.map((l) => <LabelChip key={l} label={l} />)}
+                          {proposal.pii_type && <span className="text-[12px] text-ink-2">{typeName(proposal.pii_type)}</span>}
+                          {!proposal.labels.length && !proposal.pii_type && <span className="text-[12px] text-allowed">not sensitive</span>}
+                          {!proposal.labels.length && proposal.pii_type && <span className="text-[12px] text-allowed">· not sensitive</span>}
+                        </span>
+                      </td>
+                      <td className="px-5 py-2 text-[12.5px] leading-snug text-ink-2">{proposal.reason}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-col gap-3 border-t hairline px-5 py-4 md:flex-row md:items-center md:justify-between">
+            <div className="text-[12.5px] text-ink-2">
+              <p>{chosen.length} selected · {hidden} stay hidden · {chosen.length - hidden} released to the roles' normal rules</p>
+              {others.length > 0 && (
+                <label className="mt-2 flex items-center gap-2">
+                  <input type="checkbox" checked={everywhere} disabled={busy} onChange={(e) => setEverywhere(e.target.checked)}
+                    className="h-4 w-4 accent-[var(--color-accent)]" />
+                  Also decide the same columns on {others.map((c) => ENGINE_NAME[c.engine] ?? c.id).join(', ')}
+                </label>
+              )}
+            </div>
+            <Button onClick={() => void apply()} disabled={busy || chosen.length === 0}>
+              <CheckIcon size={14} weight="bold" /> Apply to {chosen.length} column{chosen.length === 1 ? '' : 's'}
+            </Button>
+          </div>
+        </div>
+      )}
+    </Glass>
   )
 }
 

@@ -309,3 +309,32 @@ replace them. The login screen is no longer shown in dev when `CIPHER_DEMO_PASSW
 Vite dev server: the app signs in as `arjun` and the top-bar persona menu signs in as other seeded
 users. The role still comes from the server session. `vite build` never receives the password.
 `web/e2e/` may need its sign-in steps updated for this.
+
+## Claude Code, 2026-12-18: bulk column review, and two findings for Codex
+
+**What the user saw.** "Overview and other modules don't work for all the roles." The cause was the
+review queue: 30 of 77 columns per engine were `NEEDS_REVIEW`, so `unreviewed_rule` denied them for
+every role. They included ordinary columns such as `customers.segment`, every `status` column,
+`transactions.channel`, `city` and the timestamps, so most sample queries and charts were denied.
+
+**What changed (web only, no API change).** Discovery now has a **Review all** panel for roles with
+EDIT_POLICIES. `web/src/lib/autoReview.ts` proposes a decision per pending column: keep any label
+the classifier found; free-text names (`subject`, `nickname`, ...) become `FREE_TEXT` + PII_HIGH;
+person-name columns (`assigned_to`, ...) become `PERSON_NAME` + PII_HIGH; personal attributes
+(`gender`, ...) become PII_HIGH; `*_id` becomes `OTHER_ID`; the rest are confirmed as not sensitive.
+The admin can untick any column, then applies; each column goes through
+`PATCH /api/discovery/{table}/{column}` and is audited. It can apply the same columns on every
+connection, each from that connection's own record. The user's live demo DB has been reviewed this
+way on both engines (60 `CLASSIFICATION_REVIEW` events, chain verified).
+
+**For Codex (`cipher/discovery/`).** The classifier leaves plain columns in NEEDS_REVIEW with only
+`type` evidence (confidence 0.43 for TEXT, 0.32 for TIMESTAMP and NUMERIC). Low-cardinality
+categorical columns, timestamps that are not DOB, and foreign-key ids whose sampled values match no
+detector could be classified `AUTO` with no labels, so a fresh scan does not deny them. Free text
+and personal attributes should stay in review. Failing case: `cipher scan` on `data/bank.sqlite`
+leaves `customers.segment` and `transactions.status` in NEEDS_REVIEW.
+
+**For Codex (`cipher/api/reports.py`).** `GET /api/overview` takes 2.4 to 3.6 s with PostgreSQL
+connected, because every call recomputes integrity on both engines. The Overview screen shows
+skeletons for that long. Caching the integrity result until the next check, or computing
+`integrity_ok` from the last stored check, would make it instant.
