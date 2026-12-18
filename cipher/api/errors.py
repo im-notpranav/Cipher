@@ -3,7 +3,15 @@ from typing import Any
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from cipher.contracts import QueryDenied
+from cipher.contracts import (
+    AuditAction,
+    AuditWriteError,
+    Decision,
+    DenyReason,
+    QueryDenied,
+)
+
+from .storage import event
 
 
 class Failure(Exception):
@@ -27,7 +35,29 @@ def denial(error: QueryDenied) -> dict[str, Any]:
 
 def handle(request: Request, error: Exception) -> JSONResponse:
     if isinstance(error, Failure):
-        return JSONResponse(body(error.code), error.status)
+        payload = body(error.code)
+        if error.status == 403 and hasattr(request.state, "actor"):
+            # Only router-defined names, never paths, SQL, prompts or parameters.
+            operation = getattr(request.scope.get("route"), "name", "session")
+            draft = event(
+                request.state.actor,
+                AuditAction.ACCESS_DENIED,
+                f"{operation} · {error.code}",
+            )
+            try:
+                receipt = request.app.state.runtime.audit.append(
+                    draft.model_copy(
+                        update={
+                            "decision": Decision.DENIED,
+                            "deny_reason": DenyReason.PERMISSION,
+                            "policy_version": request.state.policy.version,
+                        }
+                    )
+                )
+            except AuditWriteError:
+                return JSONResponse(body("AUDIT_UNAVAILABLE"), 503)
+            payload["audit_seq"] = receipt.seq
+        return JSONResponse(payload, error.status)
     if isinstance(error, QueryDenied):
         status = {
             "PARSE_ERROR": 400,

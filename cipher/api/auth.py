@@ -144,16 +144,16 @@ def check(request: Request) -> None:
         ).fetchone()
         if not row:
             raise Failure("UNAUTHENTICATED", 401)
+        request.state.actor = Principal(
+            user_id=row[0], display_name=row[1], role=row[2]
+        )
+        request.state.policy = policies(db)[row[2]]
         if request.method != "GET" and not (
             valid and secrets.compare_digest(row[3], digest(csrf))
         ):
             raise Failure("CSRF", 403)
         if not (request.method == "GET" and request.url.path == "/api/work"):
             db.execute("UPDATE sessions SET seen=? WHERE token=?", (now, token))
-        request.state.actor = Principal(
-            user_id=row[0], display_name=row[1], role=row[2]
-        )
-        request.state.policy = policies(db)[row[2]]
 
 
 def require(*permissions: Permission) -> Any:

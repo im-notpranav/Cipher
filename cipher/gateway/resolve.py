@@ -28,6 +28,8 @@ from .parse import deny
 class Source:
     table: exp.Table
     fields: dict[str, MaskRule]
+    physical: str
+    identifiers: dict[str, str]
     private: dict[str, str] = field(default_factory=dict)
 
 
@@ -51,6 +53,11 @@ def resolve(
         t.name.lower(): {c.name.lower(): "UNKNOWN" for c in t.columns}
         for t in schema.tables
     }
+    physical = {t.name.lower(): t for t in schema.tables}
+    if len(physical) != len(schema.tables) or any(
+        len(catalog[k]) != len(t.columns) for k, t in physical.items()
+    ):
+        deny(D.TABLE_NOT_ALLOWED)
     if any(cte.alias in catalog for cte in tree.find_all(exp.CTE)):
         deny(D.TABLE_NOT_ALLOWED)
     for scope in traverse_scope(tree):
@@ -62,7 +69,12 @@ def resolve(
                 for name in catalog[source.name]:
                     key = f"{source.name}.{name}"
                     fields[name] = policy.resolve(key, records.get(key))
-                plan.sources[id(source)] = Source(source, fields)
+                plan.sources[id(source)] = Source(
+                    source,
+                    fields,
+                    physical[source.name].name,
+                    {c.name.lower(): c.name for c in physical[source.name].columns},
+                )
         if isinstance(scope.expression, exp.Select):
             expanded = []
             for item in scope.expression.selects:

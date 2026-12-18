@@ -314,3 +314,47 @@ def test_admin_controls(team: tuple[TestClient, TestClient]) -> None:
     assert c.get("/api/auth/me").status_code == 401
     login(c, "arjun")
     assert c.get("/api/auth/me").json()["role"] == "analyst"
+
+
+def test_early_access_decisions(
+    team: tuple[TestClient, TestClient], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    c, a = team
+    rt = c.app.state.runtime
+    for url, payload in [
+        ("query", {"sql": "SELECT 'private-marker'", "connection": "bank-sqlite"}),
+        ("work/search", {"text": DEMO, "task": "identity"}),
+    ]:
+        n = rt.audit.verify().checked
+        res = c.post("/api/" + url, json=payload)
+        assert res.status_code == 403 and res.json()["audit_seq"] == n + 1
+        last = rt.audit.list(limit=1)[0]
+        assert (
+            last.actor_id == "arjun"
+            and last.action == "ACCESS_DENIED"
+            and last.decision == "DENIED"
+        )
+        assert (
+            DEMO not in last.model_dump_json()
+            and "private-marker" not in last.model_dump_json()
+        )
+    assert a.post(
+        "/api/work/employee", json={"username": "arjun", "action": "grant"}
+    ).is_success
+    n = rt.audit.verify().checked
+    res = c.post(
+        "/api/query",
+        json={"sql": "SELECT missing FROM customers", "connection": "bank-sqlite"},
+    )
+    assert res.status_code == 403 and rt.audit.verify().checked == n + 1
+    assert rt.audit.list(limit=1)[0].action == "QUERY"
+    from cipher.contracts import AuditWriteError
+
+    def unavailable(*args: object) -> None:
+        raise AuditWriteError()
+
+    monkeypatch.setattr(rt.audit, "append", unavailable)
+    assert (
+        c.post("/api/work/search", json={"text": DEMO, "task": "identity"}).status_code
+        == 503
+    )

@@ -1,6 +1,8 @@
 """Initialize only an empty, local, disposable Compose cluster from the synthetic bank."""
 
+import hashlib
 import os
+import zipfile
 from pathlib import Path
 
 import psycopg
@@ -28,7 +30,36 @@ def _field(c: ColumnInfo) -> sql.Composed:
     )
 
 
-def _populate(db: psycopg.Connection, source: SQLiteAdapter, password: str) -> None:
+def _official(db: psycopg.Connection, pack: Path) -> None:
+    """Only the pinned organiser scripts, in a new disposable cluster, in one transaction."""
+    with zipfile.ZipFile(pack) as archive:
+        for filename, expected in (
+            (
+                "01_schema.sql",
+                "0e1efcc5d8cff9b7d9cbc8220ed37be8ad1061e4a29a5466dab709e27fa5dfb6",
+            ),
+            (
+                "02_data.sql",
+                "56a4cf4ce1518cabab6537fa5f5d4fd00375080a3b1a5916fe43a72928f4130e",
+            ),
+        ):
+            payload = archive.read("B1_Smart_Data_Masking_PII/sql/postgres/" + filename)
+            if hashlib.sha256(payload).hexdigest() != expected:
+                raise ValueError("Unexpected pack revision")
+            script = payload.decode("utf-8")
+            if filename.startswith("01"):
+                script = script[script.index("CREATE TABLE") :]
+            else:
+                script = script.split("BEGIN;", 1)[1].rsplit("COMMIT;", 1)[0]
+            db.execute(script, prepare=False)
+
+
+def _populate(
+    db: psycopg.Connection,
+    source: SQLiteAdapter,
+    password: str,
+    pack: Path | None = None,
+) -> None:
     if (
         db.execute("""SELECT current_setting('cluster_name')='cipher_disposable_demo'
         AND current_database()='cipher_demo' AND current_user='cipher_bootstrap'
@@ -42,7 +73,17 @@ def _populate(db: psycopg.Connection, source: SQLiteAdapter, password: str) -> N
         raise ValueError("Empty source")
     db.execute("REVOKE ALL ON DATABASE cipher_demo FROM PUBLIC")
     db.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
+    if pack:
+        _official(db, pack)
     for table in tables:
+        if pack:
+            if db.execute(
+                sql.SQL("SELECT COUNT(*) FROM {}").format(
+                    sql.Identifier("public", table.name)
+                )
+            ).fetchone() != (table.row_count,):
+                raise ValueError("Incomplete load")
+            continue
         name = sql.Identifier("public", table.name)
         fields = [_field(c) for c in table.columns]
         keys = [sql.Identifier(c.name) for c in table.columns if c.primary_key]
@@ -76,7 +117,9 @@ def _populate(db: psycopg.Connection, source: SQLiteAdapter, password: str) -> N
     db.execute("GRANT SELECT ON ALL TABLES IN SCHEMA public TO cipher_reader")
 
 
-def load_demo(source: Path, port: int, bootstrap: str, reader: str) -> None:
+def load_demo(
+    source: Path, port: int, bootstrap: str, reader: str, *, pack: Path | None = None
+) -> None:
     try:
         if not bootstrap or len(reader) < 24 or bootstrap == reader:
             raise ValueError()
@@ -88,19 +131,28 @@ def load_demo(source: Path, port: int, bootstrap: str, reader: str) -> None:
             password=bootstrap,
             connect_timeout=5,
         ) as db:
-            _populate(db, SQLiteAdapter(source), reader)
+            _populate(db, SQLiteAdapter(source), reader, pack)
         return
-    except (psycopg.Error, OSError, ValueError, QueryDenied):
+    except (
+        psycopg.Error,
+        OSError,
+        ValueError,
+        QueryDenied,
+        zipfile.BadZipFile,
+        KeyError,
+    ):
         raise RuntimeError("Demo load failed") from None
 
 
 if __name__ == "__main__":
     try:
+        pack = os.getenv("CIPHER_SAFFRON_PACK")
         load_demo(
-            Path(__file__).with_name("bank.sqlite"),
+            Path(__file__).with_name("saffron_bank.sqlite" if pack else "bank.sqlite"),
             int(os.getenv("CIPHER_PG_PORT", "55437")),
             os.environ["CIPHER_PG_BOOTSTRAP_PASSWORD"],
             os.environ["CIPHER_PG_READER_PASSWORD"],
+            pack=Path(pack) if pack else None,
         )
     except (KeyError, ValueError, RuntimeError):
         raise SystemExit(

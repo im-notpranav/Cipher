@@ -1,6 +1,7 @@
 """PostgreSQL source access. Reject unsafe credentials before reading any bank table."""
 
 import hashlib
+import json
 import math
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
@@ -41,6 +42,10 @@ def _safe[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
 
 
 def _cell(value: object) -> Cell:
+    if isinstance(value, (dict, list)):
+        return json.dumps(
+            value, sort_keys=True, ensure_ascii=False, separators=(",", ":")
+        )
     if isinstance(value, Decimal):
         if not value.is_finite():
             raise ValueError()
@@ -179,8 +184,18 @@ class PostgresAdapter:
                 WHERE t.relnamespace='public'::regnamespace AND t.relkind IN ('r','p')
                   AND has_table_privilege(t.oid,'SELECT') AND a.attnum>0 AND NOT a.attisdropped
                 ORDER BY t.oid,a.attnum""").fetchall()
-            if any(name != name.lower() for row in schema for name in row[1:3]):
-                raise ValueError()
+            # Policies use case-insensitive keys. Reject schemas that would merge identities.
+            names: dict[str, str] = {}
+            fields: set[tuple[str, str]] = set()
+            for _, table, column, *_ in schema:
+                # Support unquoted names and all-caps legacy identifiers. Continue
+                # rejecting mixed-case spellings that need an explicit schema mapping.
+                if any(n not in (n.lower(), n.upper()) for n in (table, column)):
+                    raise ValueError()
+                key = (table.lower(), column.lower())
+                if names.setdefault(key[0], table) != table or key in fields:
+                    raise ValueError()
+                fields.add(key)
             signature = (db.info.host, db.info.port, db.info.user, marker, schema)
             current = hashlib.sha256(repr(signature).encode()).hexdigest()
             if self.identity and self.identity != current:

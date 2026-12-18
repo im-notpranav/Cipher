@@ -69,13 +69,19 @@ def scan(connection: str = "bank-sqlite", benchmark: bool = False) -> None:
         typer.echo(f"{connection} scanned {len(result['columns'])} columns")
         return
     source = Path(os.getenv("CIPHER_SQLITE_PATH", _SOURCE)).resolve()
+    official = source == (ROOT / "data/saffron_bank.sqlite").resolve()
     if connection != "bank-sqlite" or (
-        benchmark and source != (ROOT / "data/bank.sqlite").resolve()
+        benchmark and not official and source != (ROOT / "data/bank.sqlite").resolve()
     ):
         raise typer.Exit(2)
     try:
         path = Path(os.getenv("CIPHER_APP_DB", "cipher_app.db")).resolve()
-        output = ROOT / "docs/reports/discovery.md"
+        output = ROOT / "docs/reports" / ("saffron.md" if official else "discovery.md")
+        truth = (
+            ROOT
+            / "tests"
+            / ("ground_truth_saffron.csv" if official else "ground_truth.csv")
+        )
         if benchmark and (
             output.resolve() in {source, path}
             or (
@@ -91,7 +97,7 @@ def scan(connection: str = "bank-sqlite", benchmark: bool = False) -> None:
         records = classifier.classify(adapter)
         if identity != sqlite_identity(source):
             raise ValueError("Source changed")
-        summary = report(records, ROOT / "tests/ground_truth.csv") if benchmark else ""
+        summary = report(records, truth) if benchmark else ""
         event = AuditDraft(
             at=datetime.now(UTC),
             actor_id="local-cli",
@@ -172,11 +178,24 @@ def query(
             typer.prompt("Password", hide_input=True),
             code="" if demo() else typer.prompt("Authenticator code", hide_input=True),
         )
-        with database(rt.path) as db:
-            require_console(db, username)
-        if not 0 < len(sql) <= 10000:
-            raise Failure("VALIDATION_ERROR", 422)
-        result = rt.query(actor, sql, connection)
+        try:
+            with database(rt.path) as db:
+                require_console(db, username)
+            if not 0 < len(sql) <= 10000:
+                raise Failure("VALIDATION_ERROR", 422)
+            result = rt.query(actor, sql, connection)
+        except Failure as denied:
+            rt.audit.append(
+                AuditDraft(
+                    at=datetime.now(UTC),
+                    actor_id=actor.user_id,
+                    role=actor.role,
+                    action=AuditAction.ACCESS_DENIED,
+                    decision=Decision.DENIED,
+                    detail=f"CLI query · {denied.code}",
+                )
+            )
+            raise
     except (QueryDenied, Failure) as exc:
         typer.echo(
             exc.reason.value if isinstance(exc, QueryDenied) else exc.code, err=True

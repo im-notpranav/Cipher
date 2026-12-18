@@ -61,7 +61,12 @@ def employee(request: Request, body: Employee) -> dict[str, bool]:
                 "UPDATE grants SET state='revoked' WHERE requester=? AND state IN ('active','pending')",
                 (body.username,),
             )
-        record(request, db, f"Employee {body.username} · {body.action}")
+        record(
+            request,
+            db,
+            AuditAction.EMPLOYEE_CHANGE,
+            f"Employee {body.username} · {body.action}",
+        )
     return {"ok": True}
 
 
@@ -258,6 +263,7 @@ def assign(request: Request, body: Assignment) -> dict[str, bool]:
         record(
             request,
             db,
+            AuditAction.EMPLOYEE_CHANGE,
             f"Role change · {body.username} · {previous[0]} to {body.target}",
         )
     return {"ok": True}
@@ -288,5 +294,10 @@ def control(request: Request, body: ConnectionControl) -> dict[str, bool]:
                 "DELETE FROM paused_sources WHERE connection=?", (body.connection,)
             )
         operation = "Paused" if body.paused else "Resumed"
-        record(request, db, f"{operation} source · {body.connection}")
+        record(
+            request,
+            db,
+            AuditAction.SOURCE_CHANGE,
+            f"{operation} source · {body.connection}",
+        )
     return {"ok": True}

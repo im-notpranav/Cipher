@@ -196,3 +196,11 @@ All routes use the session and existing CSRF checks. Login accepts an additional
 - POST /work/impact accepts a role policy draft or a list of proposed classifications for the selected connection. A security admin sees effective before and after rules by role and column. No source values are fetched. A classification PATCH can pass If-Match with the last scan timestamp and requires a pending record in that mode.
 - POST /work/assignment changes a different employee to an existing data role. It clears SQL grants, sessions and open approvals. Security administrators cannot be assigned or modified here.
 - POST /work/connection pauses or resumes employee reads for an existing configured source. No connection strings are accepted. Monitoring, scans and synthetic comparisons remain available to authorised staff.
+
+## Submission updates
+
+Authenticated access denials before the gateway produce ACCESS_DENIED with a server-defined operation and reason. Case, grant, employee, source and export events have their own actions. No query text or input values are attached to early denials. Existing gateway denials retain their original receipts.
+
+- POST /work/search accepts optional connection (default bank-sqlite). Cases and temporary grants remain bound to the SQLite customer source. Reports accept optional start and end dates for monthly activity.
+- POST /work/export accepts the same report parameters. Analysts receive UTF-8 CSV generated from a fresh, policy-checked report, with X-Cipher-Audit identifying the export event. No client-supplied rows are accepted.
+- GET /work includes alert thresholds. GET /integrity and POST /integrity/check include checked_at and per-connection row_counts for fresh reports.

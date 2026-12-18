@@ -2,7 +2,7 @@
 
 Run these PowerShell commands from the repository root with Docker Desktop in Linux mode.
 The Compose service binds only to loopback. Its database lives in memory and disappears
-when the container stops. Load only the generated stand-in into this disposable service.
+when the container stops. Set CIPHER_SAFFRON_PACK to load the supplied PostgreSQL scripts. Without it the loader uses the generated stand-in. It never loads into a running source bank.
 The loader refuses to populate an existing cluster with tables or a reader role.
 
 ## Verify without setting up a persistent service
@@ -28,6 +28,12 @@ $env:CIPHER_PG_BOOTSTRAP_PASSWORD = .\.venv\Scripts\python -c "import secrets; p
 $env:CIPHER_PG_READER_PASSWORD = .\.venv\Scripts\python -c "import secrets; print(secrets.token_hex(32))"
 $env:CIPHER_HMAC_KEY = .\.venv\Scripts\python -c "import secrets; print(secrets.token_hex(32))"
 $env:CIPHER_PG_PORT = "55437"
+$env:CIPHER_SAFFRON_PACK = (Resolve-Path ".\B1_Smart_Data_Masking_PII.zip").Path
+$env:CIPHER_SQLITE_PATH = (Resolve-Path "data\saffron_bank.sqlite").Path
+$env:CIPHER_APP_DB = Join-Path (Get-Location) "cipher_saffron_dual.db"
+$env:CIPHER_DEMO = "1"
+$env:CIPHER_DEV = "1"
+$env:CIPHER_DEMO_PASSWORD = .\.venv\Scripts\python -c "import secrets; print(secrets.token_urlsafe(20))"
 docker compose up -d --wait
 .\.venv\Scripts\python -m data.load_postgres
 $env:CIPHER_PG_DSN = "host=127.0.0.1 port=$env:CIPHER_PG_PORT dbname=cipher_demo user=cipher_reader password=$env:CIPHER_PG_READER_PASSWORD"
@@ -43,7 +49,7 @@ Use `--connection bank-postgres` for CLI queries or `bank-postgres` as the API c
 The adapter requires a dedicated read-only login with temporary table creation revoked.
 It rejects elevated grants and unsafe statement/error logging settings. The Compose
 configuration is for a disposable demo. The loader is separate from the reader and runs once.
-Use lowercase table and column names. Restart the application and rescan after a PostgreSQL
+Lowercase and uppercase legacy names are mapped to exact quoted identifiers. Mixed case and ambiguous schemas fail closed. Restart the application and rescan after a PostgreSQL
 restart, table replacement or schema change. Discovery binds each scan to the server start
 time, database, role, relation identifiers and column metadata.
 Cache validation reads the selected tables in a repeatable-read transaction. The server

@@ -6,6 +6,8 @@ Use the scanned **Saffron Bank** dataset from the organisers (`data/saffron_bank
 
 **One-minute version** — Run 1 as Meera and click all four role tabs. Then sign in as Kavya and run 5 followed by 6. The denial is intentional.
 
+**Before the demo** sign in as Meera. Open Employee permissions and grant SQL access to the four seeded data employees. Sign in again as each employee after granting access. Use a disposable demo application database only. Remove the grants after the demonstration. Meera cannot grant herself access.
+
 ## Meera · Security admin · `meera` · Compare
 
 ### 1. Who can see the balance?
@@ -19,7 +21,7 @@ ORDER BY c.customer_id
 LIMIT 5
 ```
 
-Point to **Synthetic example rows**. “Meera can set policies, test them and review the audit log. The server generates these examples for her.” After query 2, open Console to show that Meera cannot query the bank directly.
+Point to **Synthetic example rows**. “Meera can set policies, test them and review the audit log. The server generates these examples for her.” After query 2, point out that Meera has no Console tab.
 
 | Compare tab | Name (`cust_nm`) | Mobile (`mob_no`) | PAN (`pan_no`) | Balance (`curr_bal`) |
 |---|---|---|---|---|

@@ -24,6 +24,7 @@ Requires Python 3.13 and Node 24 or newer. Run from the repository root. The Saf
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -e ".[dev]"
 .\.venv\Scripts\python data\load_saffron.py --pack ".\B1_Smart_Data_Masking_PII.zip"
+.\.venv\Scripts\python data\generate.py  # separate fixture used by the original test suite
 npm ci --prefix web
 npm ci --prefix web/e2e
 ```
@@ -131,7 +132,7 @@ Only use development cookies on loopback. Use HTTPS in deployment.
 The API prefers Saffron when present. The examples above use Saffron column names.
 The [SQLite schema](data/saffron_schema.sql) contains only structure. The organisers supply the rows separately.
 The [app migration](cipher/api/migrations/001_workspace.sql) stores users, policies and cases separately from the source. Migration checksums are tracked in the app database.
-Run the scan before querying. The benchmark flag works only with the generated stand-in.
+Run the scan before querying. Use cipher scan --benchmark to score the selected SQLite dataset against its own hand-labelled reference.
 See [web checks](web/README.md) for the browser suite.
 
 ## Origin, tools and limitations
@@ -145,5 +146,4 @@ confirm the model versions used, any additional reused material and the original
 
 Discovery uses samples and may miss rare values. Review ambiguous fields individually.
 Free-text scrubbing can miss personal names. Discovery proposes groups with evidence for an administrator to approve. Uncertain fields remain blocked.
-The PostgreSQL demo loader uses the generated stand-in. A Saffron SQLite scan does not
-prove the PostgreSQL source has the same data.
+Set CIPHER_SAFFRON_PACK to the official ZIP before starting the disposable PostgreSQL demo. See [the two-engine setup](docs/postgres.md). The official check loads the pinned PostgreSQL scripts in an empty cluster and verifies both engines against SQLite.

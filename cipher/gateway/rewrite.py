@@ -13,15 +13,18 @@ def rewrite(tree: exp.Expression, plan: Plan, dialect: str) -> str:
         table = source.table
         fields = []
         for name, rule in source.fields.items():
+            actual = source.identifiers[name]
             if name in source.private:
                 fields.append(
-                    exp.column(name, quoted=True).as_(source.private[name], quoted=True)
+                    exp.column(actual, quoted=True).as_(
+                        source.private[name], quoted=True
+                    )
                 )
             elif rule.action in (A.FULL, A.PARTIAL, A.REDACT):
-                fields.append(masked(name, rule, dialect).as_(name, quoted=True))
+                fields.append(masked(actual, rule, dialect).as_(name, quoted=True))
         if not fields:
             deny(D.COLUMN_DENIED)
-        physical = exp.Table(this=exp.to_identifier(table.name, quoted=True))
+        physical = exp.Table(this=exp.to_identifier(source.physical, quoted=True))
         if dialect == "postgres":
             physical.set("db", exp.to_identifier("public", quoted=True))
         inner = exp.select(*fields).from_(physical)

@@ -118,7 +118,7 @@ def save_scan(
 def report(records: list[ClassificationRecord], truth: Path) -> str:
     with truth.open(encoding="utf-8", newline="") as stream:
         expected = {
-            f"{row['table']}.{row['column']}": row["labels"].split("|")
+            f"{row['table']}.{row['column']}".lower(): row["labels"].split("|")
             for row in csv.DictReader(stream)
         }
     if set(expected) != {r.column.key for r in records}:
@@ -126,7 +126,7 @@ def report(records: list[ClassificationRecord], truth: Path) -> str:
     lines = [
         "# SQLite discovery benchmark",
         "",
-        f"Classifier {records[0].classifier_version} scored {len(records)} columns against tests/ground_truth.csv.",
+        f"Classifier {records[0].classifier_version} scored {len(records)} columns against tests/{truth.name}.",
         "Scores include provisional labels pending review. No manual overrides were applied.",
         "",
         "| Label | TP | FP | FN | Precision | Recall |",

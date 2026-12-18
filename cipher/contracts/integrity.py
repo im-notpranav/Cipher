@@ -9,6 +9,7 @@ FROZEN after phase 0.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from collections.abc import Iterable, Sequence
 from datetime import UTC, date, datetime, time
@@ -97,7 +98,20 @@ def fingerprint_rows(table: str, columns: Sequence[ColumnInfo], rows: Iterable[S
     """
     acc = 0
     count = 0
+    # Saffron stores ISO text in SQLite and native timestamps / JSONB in PostgreSQL.
+    timestamps = [i for i, c in enumerate(columns) if type_family(c.data_type) == "TIMESTAMP"]
+    objects = [i for i, c in enumerate(columns) if c.data_type.upper() in {"JSON", "JSONB"}
+               or (table.lower(), c.name.lower()) == ("kyc_records", "kyc_meta")]
     for row in rows:
+        if timestamps or objects:
+            row = list(row)
+            for i in timestamps:
+                if isinstance(row[i], str):
+                    row[i] = datetime.fromisoformat(row[i])
+            for i in objects:
+                if row[i] is not None:
+                    value = json.loads(row[i]) if isinstance(row[i], str) else row[i]
+                    row[i] = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         acc = (acc + int.from_bytes(row_digest(row), "big")) % _MOD
         count += 1
     return TableFingerprint(

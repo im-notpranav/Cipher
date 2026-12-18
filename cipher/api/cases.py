@@ -70,10 +70,12 @@ def allow(condition: bool) -> None:
         raise Failure("PERMISSION", 403)
 
 
-def record(request: Request, db: sqlite3.Connection, detail: str) -> None:
+def record(
+    request: Request, db: sqlite3.Connection, action: AuditAction, detail: str
+) -> None:
     confirm_session(request, db)
     request.app.state.runtime.audit.append_in_transaction(
-        db, event(request.state.actor, AuditAction.POLICY_CHANGE, detail)
+        db, event(request.state.actor, action, detail)
     )
 
 
@@ -122,7 +124,9 @@ def open_case(request: Request, body: Case) -> dict[str, str]:
         )
         allow(identity == rt.identity(SOURCE))
         db.execute("INSERT INTO case_sources VALUES(?,?)", (case, identity))
-        record(request, db, f"Opened case {case} · {body.category}")
+        record(
+            request, db, AuditAction.CASE_OPEN, f"Opened case {case} · {body.category}"
+        )
     return {"id": case}
 
 
@@ -141,7 +145,7 @@ def note(request: Request, body: Note) -> dict[str, bool]:
                 "UPDATE grants SET state='revoked' WHERE case_id=? AND state IN ('pending','active')",
                 (body.id,),
             )
-        record(request, db, f"Case {body.id} · {body.note}")
+        record(request, db, AuditAction.CASE_UPDATE, f"Case {body.id} · {body.note}")
     return {"ok": True}
 
 
@@ -174,6 +178,7 @@ def ask(request: Request, body: Access) -> dict[str, str]:
         record(
             request,
             db,
+            AuditAction.ACCESS_REQUEST,
             f"Access requested {key} · case {body.id} · {fields} · {body.reason}",
         )
     return {"id": key}
@@ -202,7 +207,12 @@ def decide(request: Request, body: Decision) -> dict[str, bool]:
             ),
         )
         allow(changed.rowcount == 1)
-        record(request, db, f"Access {state} · {body.id}")
+        record(
+            request,
+            db,
+            AuditAction["ACCESS_" + body.action.upper()],
+            f"Access {state} · {body.id}",
+        )
     return {"ok": True}
 
 
@@ -282,7 +292,12 @@ def reveal(request: Request, body: Reveal) -> dict[str, Any]:
             scope(db, actor, body.id) == (customer, fields, expires)
             and rt.records(db, SOURCE) == records
         )
-        record(request, db, f"Access used · {body.id} · query {value.audit_seq}")
+        record(
+            request,
+            db,
+            AuditAction.ACCESS_USE,
+            f"Access used · {body.id} · query {value.audit_seq}",
+        )
         allow(time.time() < expires)
     return {
         "expires": expires,

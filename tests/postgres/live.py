@@ -36,7 +36,7 @@ sys.path.pop(0)
 
 
 @contextmanager
-def instance(source: Path) -> Iterator[tuple[str, str]]:
+def instance(source: Path, *, pack: Path | None = None) -> Iterator[tuple[str, str]]:
     bootstrap, reader = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     project = "cipher-test-" + secrets.token_hex(8)
     env = dict(os.environ, CIPHER_PG_BOOTSTRAP_PASSWORD=bootstrap, CIPHER_PG_PORT="0")
@@ -64,9 +64,9 @@ def instance(source: Path) -> Iterator[tuple[str, str]]:
         compose("up", "-d", "--wait", "--wait-timeout", "90")
         port = int(compose("port", "postgres", "5432").rsplit(":", 1)[1])
         base = make_conninfo(host="127.0.0.1", port=port, dbname="cipher_demo")
-        load_demo(source, port, bootstrap, reader)
+        load_demo(source, port, bootstrap, reader, pack=pack)
         with pytest.raises(RuntimeError, match="Demo load failed"):
-            load_demo(source, port, bootstrap, reader)
+            load_demo(source, port, bootstrap, reader, pack=pack)
         yield (
             make_conninfo(base, user="cipher_reader", password=reader),
             make_conninfo(base, user="cipher_bootstrap", password=bootstrap),
