@@ -1,0 +1,66 @@
+from typing import Any
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field, field_validator
+
+from cipher.contracts import MaskingResult, Permission as P, QueryDenied
+from .auth import require
+from .errors import denial
+
+router = APIRouter(prefix="/api")
+
+
+class Source(BaseModel):
+    connection: str
+
+
+class Query(Source):
+    sql: str = Field(min_length=1, max_length=10000)
+
+
+class Compare(Query):
+    roles: list[str] = Field(min_length=2, max_length=4)
+
+    @field_validator("roles")
+    @classmethod
+    def distinct(cls, roles: list[str]) -> list[str]:
+        if len(set(roles)) != len(roles) or not set(roles) <= {"support", "analyst", "auditor", "kyc_officer"}:
+            raise ValueError("Invalid comparison roles")
+        return roles
+
+
+def result(value: MaskingResult) -> dict[str, Any]:
+    data = value.model_dump(mode="json")
+    for column, info in zip(data["columns"], value.columns, strict=True):
+        column["source"] = info.source.key if info.source else None
+    return data
+
+
+@router.get("/connections")
+def connections(request: Request) -> list[dict[str, Any]]:
+    policy = request.state.policy
+    return [dict(id=name, engine=a.engine, label=name, tables=[
+        dict(name=t.name, row_count=t.row_count) for t in a.introspect().tables if policy.table_allowed(t.name)
+    ] if policy.can(P.QUERY_DATA) else []) for name, a in request.app.state.runtime.adapters.items()]
+
+
+@router.post("/query", dependencies=[Depends(require(P.QUERY_DATA))])
+def query(request: Request, body: Query) -> dict[str, Any]:
+    rt = request.app.state.runtime
+    return result(rt.query(request.state.actor, body.sql, body.connection))
+
+
+@router.post("/compare", dependencies=[Depends(require(P.COMPARE_ROLES))])
+def compare_roles(request: Request, body: Compare) -> dict[str, Any]:
+    rt = request.app.state.runtime
+    results = {}
+    with rt.comparison(body.connection) as (gateway, connection):
+        for role in body.roles:
+            try:
+                results[role] = result(gateway.run(request.state.actor, body.sql,
+                                                   connection=connection, as_role=role))
+            except QueryDenied as exc:
+                if exc.reason == "AUDIT_UNAVAILABLE":
+                    raise
+                results[role] = denial(exc)
+    return {"results": results}

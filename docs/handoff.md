@@ -64,3 +64,43 @@ Hard-coding a fixture table into the sanitizer would grant trust without schema 
 Proposed resolution is to pass known_identifiers={"customers"} in this test, preserving every
 assertion, and add a separate regression that verifies the default hides all identifiers.
 The user approved this specific test update. The original assertions are unchanged.
+
+## Phase 2 overnight task 5 blocked on 2026-12-18
+
+Codex completed tasks 1 through 4 on codex/work through 73423ad. The full suite passed
+190 tests including the unchanged gateway spec. See docs/reports/discovery.md for the scan.
+
+Claude Code owns docs/api.md. Lines 60–66 prohibit customer access for security_admin.
+Lines 118–122 require /api/compare to run the supplied SQL on the selected connection under
+each target role and return those results. The seeded policies and web/src/lib/mock.ts
+lines 104–143 give Support full names, Auditor full balances and KYC full identity fields.
+AGENTS.md lines 25–29 forbid sending unauthorized values to the browser. Denying /api/query
+alone cannot enforce separation of duties.
+
+Reproduced with tests/gateway/gateway_fixtures.py in memory. As security_admin, compare
+the same customer/account join ordered by customer_id under Support and Auditor. All 12
+Support names and all 12 Auditor balances matched their source fields. Both COMPARE events
+were recorded and the audit chain verified. No values were printed. The existing tests
+pass because they require comparison under the target policy. The missing API regression
+must assert that Meera cannot obtain those fields through comparison, even after policy edits.
+
+Recommended contract change for the API owner is to restrict comparison to a server-owned
+synthetic dataset, enforce that restriction before executing SQL, and audit each comparison
+against its actual synthetic connection. Keep the response shape and role masks. A client
+must never be able to select a real bank source for comparison. Redacting only final FULL
+cells would still expose information via predicates and derived expressions.
+
+Paused before implementing task 5 per the overnight stop rule. No spec or protected tests
+were changed for this conflict. Resume with task 5 after the comparison source and access
+rules are reconciled in docs/api.md. Tasks 6 and 7 have not started.
+
+### Task 5 resumed on the user's instruction to complete the remaining tasks
+
+The wire format stays unchanged. The selected connection identifies the stored schema and
+classifications for comparison. The comparison gateway receives only a temporary synthetic
+SQLite adapter named synthetic-<connection>. Each role runs independently and the result
+and audit identify that synthetic adapter. No source rows are read. Regression coverage is
+in tests/api/test_api.py, including the web comparison join and an edited policy. Claude Code
+should document this interpretation in docs/api.md. Clients should GET /api/auth/me before
+login to obtain the initial CSRF cookie, then use the rotated cookie after login.
+Permissions are fixed to the documented role matrix to prevent self-grants.

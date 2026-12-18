@@ -10,9 +10,12 @@ import typer
 
 from cipher.adapters.sqlite import SQLiteAdapter
 from cipher.audit import SqliteAuditSink
-from cipher.contracts import AuditAction, AuditDraft, Decision
+from cipher.api import Runtime, auth, create_app
+from cipher.api.errors import Failure
+from cipher.contracts import AuditAction, AuditDraft, Decision, QueryDenied
 from cipher.discovery import Classifier
-from cipher.discovery.scan import report, save_scan
+from cipher.discovery.scan import report, save_scan, sqlite_identity
+from .postman import export
 
 app = typer.Typer(pretty_exceptions_enable=False)
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,13 +41,16 @@ def scan(connection: str = "bank-sqlite", benchmark: bool = False) -> None:
         sink = SqliteAuditSink(path, source_paths=(source,))
         adapter = SQLiteAdapter(source, connection)
         classifier = Classifier()
+        identity = sqlite_identity(source)
         records = classifier.classify(adapter)
+        if identity != sqlite_identity(source):
+            raise ValueError("Source changed")
         summary = report(records, ROOT / "tests/ground_truth.csv") if benchmark else ""
         event = AuditDraft(at=datetime.now(UTC), actor_id="local-cli", role="security_admin",
                                action=AuditAction.SCAN, decision=Decision.ALLOWED,
                                engine=adapter.engine, connection=connection)
         with closing(sqlite3.connect(sink.path)) as db, db:
-            save_scan(db, connection, classifier.version, records)
+            save_scan(db, connection, classifier.version, records, identity=identity)
             sink.append_in_transaction(db, event)
     except Exception:
         typer.echo("Scan unavailable", err=True)
@@ -63,3 +69,69 @@ def scan(connection: str = "bank-sqlite", benchmark: bool = False) -> None:
             typer.echo("Scan saved. Benchmark report unavailable.", err=True)
             raise typer.Exit(1) from None
     typer.echo(f"{connection} scanned {len(records)} columns")
+
+
+audit = typer.Typer()
+app.add_typer(audit, name="audit")
+
+
+@app.command()
+def seed_users() -> None:
+    """Create missing demo accounts. Generated passwords are displayed once."""
+    try:
+        generated = auth.seed(Runtime(), os.getenv("CIPHER_DEMO_PASSWORD"))
+    except Exception:
+        typer.echo("User setup failed", err=True)
+        raise typer.Exit(1) from None
+    for name, password in generated.items():
+        typer.echo(f"{name} {password}")
+
+
+@app.command()
+def query(sql: str, username: str = typer.Option(..., "--as"), connection: str = "bank-sqlite") -> None:
+    """Authenticate before running a query under the stored user role."""
+    try:
+        rt = Runtime()
+        actor = auth.authenticate(rt, username, typer.prompt("Password", hide_input=True))
+        if not 0 < len(sql) <= 10000:
+            raise Failure("VALIDATION_ERROR", 422)
+        result = rt.query(actor, sql, connection)
+    except (QueryDenied, Failure) as exc:
+        typer.echo(exc.reason.value if isinstance(exc, QueryDenied) else exc.code, err=True)
+        raise typer.Exit(1) from None
+    except Exception:
+        typer.echo("Query unavailable", err=True)
+        raise typer.Exit(1) from None
+    typer.echo("\t".join(c.name for c in result.columns))
+    for row in result.rows:
+        typer.echo("\t".join(str(value) for value in row))
+
+
+@audit.command()
+def verify() -> None:
+    """Check the complete audit chain."""
+    try:
+        report = Runtime().audit.verify()
+    except Exception:
+        typer.echo("Audit unavailable", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(report.model_dump_json())
+    if not report.ok:
+        raise typer.Exit(1)
+
+
+@app.command()
+def postman() -> None:
+    """Export requests from the application schema."""
+    try:
+        export(create_app())
+    except Exception:
+        typer.echo("Export unavailable", err=True)
+        raise typer.Exit(1) from None
+
+
+@app.command()
+def serve(port: int = 8000) -> None:
+    """Start the loopback API without request-URL logging."""
+    import uvicorn
+    uvicorn.run(create_app(), host="127.0.0.1", port=port, access_log=False)

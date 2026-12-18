@@ -46,8 +46,10 @@ def parse(sql: str, dialect: str) -> exp.Expression:
             if not node.name or "." in node.name or node.name.strip() != node.name:
                 deny(D.UNKNOWN_COLUMN)
             node.set("this", node.name.lower())
-        if isinstance(node, exp.Join) and (node.method or node.args.get("using")):
-            deny(D.NOT_SELECT)
+        if isinstance(node, exp.Join):
+            using = node.args.get("using")
+            if node.method or (using and (len(using) != 1 or using[0].name.lower() != "customer_id")):
+                deny(D.NOT_SELECT)
         if isinstance(node, exp.Star) and any(node.args.values()):
             deny(D.NOT_SELECT)
         if isinstance(node, exp.With) and node.args.get("recursive"):

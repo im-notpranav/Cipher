@@ -1,5 +1,6 @@
 """Persistence and benchmark reporting. The caller owns the app DB transaction."""
 import csv
+import hashlib
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -7,17 +8,30 @@ from pathlib import Path
 from cipher.contracts import ClassificationRecord, ReviewStatus, Sensitivity
 
 
-def read_scan(db: sqlite3.Connection, connection: str) -> tuple[str | None, str | None, list[ClassificationRecord]]:
+def sqlite_identity(path: Path) -> str:
+    file = path.stat()
+    return hashlib.sha256(f"{path.resolve()}:{file.st_dev}:{file.st_ino}".encode()).hexdigest()
+
+
+def read_scan(db: sqlite3.Connection, connection: str, *,
+              identity: str | None = None) -> tuple[str | None, str | None, list[ClassificationRecord]]:
+    db.execute("CREATE TABLE IF NOT EXISTS scan_sources(connection TEXT PRIMARY KEY, identity TEXT)")
     db.execute("""CREATE TABLE IF NOT EXISTS classifications(
         connection TEXT, key TEXT, record TEXT NOT NULL, PRIMARY KEY(connection,key))""")
     db.execute("CREATE TABLE IF NOT EXISTS scans(connection TEXT PRIMARY KEY, at TEXT, version TEXT)")
+    if identity is not None and not db.execute(
+        "SELECT 1 FROM scan_sources WHERE connection=? AND identity=?", (connection, identity)
+    ).fetchone():
+        return None, None, []
     stamp = db.execute("SELECT at,version FROM scans WHERE connection=?", (connection,)).fetchone()
-    rows = db.execute("SELECT record FROM classifications WHERE connection=? ORDER BY key", (connection,))
+    # Classifier emits records in schema order. Preserve that order for wildcard previews.
+    rows = db.execute("SELECT record FROM classifications WHERE connection=? ORDER BY rowid", (connection,))
     return (stamp[0] if stamp else None, stamp[1] if stamp else None,
             [ClassificationRecord.model_validate_json(row[0]) for row in rows])
 
 
-def save_scan(db: sqlite3.Connection, connection: str, version: str, records: list[ClassificationRecord]) -> None:
+def save_scan(db: sqlite3.Connection, connection: str, version: str, records: list[ClassificationRecord],
+              *, identity: str | None = None) -> None:
     if not db.in_transaction:
         db.execute("BEGIN IMMEDIATE")
     db.execute("""CREATE TABLE IF NOT EXISTS detections(
@@ -25,7 +39,9 @@ def save_scan(db: sqlite3.Connection, connection: str, version: str, records: li
     prior = {key: ClassificationRecord.model_validate_json(raw) for key, raw in db.execute(
         "SELECT key,record FROM detections WHERE connection=?", (connection,))}
     db.execute("DELETE FROM detections WHERE connection=?", (connection,))
-    old = {r.column.key: r for r in read_scan(db, connection)[2]}
+    old = {r.column.key: r for r in read_scan(db, connection, identity=identity)[2]}
+    if identity is not None:
+        db.execute("INSERT OR REPLACE INTO scan_sources VALUES(?,?)", (connection, identity))
     db.execute("DELETE FROM classifications WHERE connection=?", (connection,))
     for record in records:
         key = record.column.key

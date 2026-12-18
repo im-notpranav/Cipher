@@ -1,0 +1,269 @@
+{
+  "info": {
+    "name": "Cipher",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.variables.set('csrf', pm.cookies.get('cipher_csrf') || '');"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Current",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/auth/me"
+      }
+    },
+    {
+      "name": "Current",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/policies"
+      }
+    },
+    {
+      "name": "Login",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/auth/login",
+        "header": [
+          {
+            "key": "X-Cipher-CSRF",
+            "value": "{{csrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"username\": \"{{username}}\", \"password\": \"{{password}}\"}"
+        }
+      }
+    },
+    {
+      "name": "Connections",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/connections"
+      }
+    },
+    {
+      "name": "Query",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/query",
+        "header": [
+          {
+            "key": "X-Cipher-CSRF",
+            "value": "{{csrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"connection\": \"bank-sqlite\", \"sql\": \"SELECT mobile FROM customers LIMIT 5\"}"
+        }
+      }
+    },
+    {
+      "name": "Compare Roles",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/compare",
+        "header": [
+          {
+            "key": "X-Cipher-CSRF",
+            "value": "{{csrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"connection\": \"bank-sqlite\", \"sql\": \"SELECT mobile FROM customers LIMIT 5\", \"roles\": [\"support\", \"auditor\"]}"
+        }
+      }
+    },
+    {
+      "name": "Discovery",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/discovery?connection=bank-sqlite"
+      }
+    },
+    {
+      "name": "Scan",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/discovery/scan",
+        "header": [
+          {
+            "key": "X-Cipher-CSRF",
+            "value": "{{csrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"connection\": \"bank-sqlite\"}"
+        }
+      }
+    },
+    {
+      "name": "Review",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/discovery/customers/mobile",
+        "header": [
+          {
+            "key": "X-Cipher-CSRF",
+            "value": "{{csrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"labels\": [\"PII_HIGH\"], \"pii_type\": \"PHONE\", \"status\": \"CONFIRMED\"}"
+        }
+      }
+    },
+    {
+      "name": "Versions",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/policies/support/versions"
+      }
+    },
+    {
+      "name": "Save",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/policies/support",
+        "header": [
+          {
+            "key": "X-Cipher-CSRF",
+            "value": "{{csrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{{policyWithoutVersion}}"
+        }
+      }
+    },
+    {
+      "name": "Preview",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/policies/preview",
+        "header": [
+          {
+            "key": "X-Cipher-CSRF",
+            "value": "{{csrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"policy\":{{policy}},\"columns\":[\"customers.mobile\"]}"
+        }
+      }
+    },
+    {
+      "name": "Events",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/audit"
+      }
+    },
+    {
+      "name": "Verify",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/audit/verify"
+      }
+    },
+    {
+      "name": "Latest",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/integrity"
+      }
+    },
+    {
+      "name": "Check",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/integrity/check",
+        "header": [
+          {
+            "key": "X-Cipher-CSRF",
+            "value": "{{csrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Overview",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/overview"
+      }
+    },
+    {
+      "name": "Logout",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/auth/logout",
+        "header": [
+          {
+            "key": "X-Cipher-CSRF",
+            "value": "{{csrf}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      }
+    }
+  ]
+}
