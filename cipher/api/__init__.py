@@ -45,6 +45,10 @@ class Runtime:
         self.scrubber = TextScrubber()
         initialize(self.path)
 
+    def integrity_sources(self) -> dict[str, str]:
+        revision = SQLiteAdapter(self.source).file_revision()
+        return {"bank-sqlite": f"{sqlite_identity(self.source)}:{revision}"}
+
     def adapter(self, connection: str) -> DatabaseAdapter:
         if connection not in self.adapters:
             raise Failure("PERMISSION", 403)

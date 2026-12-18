@@ -1,4 +1,5 @@
 """Composition root for the local CLI."""
+import json
 import os
 import sqlite3
 from tempfile import NamedTemporaryFile
@@ -10,9 +11,9 @@ import typer
 
 from cipher.adapters.sqlite import SQLiteAdapter
 from cipher.audit import SqliteAuditSink
-from cipher.api import Runtime, auth, create_app
+from cipher.api import Runtime, auth, create_app, integrity
 from cipher.api.errors import Failure
-from cipher.contracts import AuditAction, AuditDraft, Decision, QueryDenied
+from cipher.contracts import AuditAction, AuditDraft, Decision, Principal, QueryDenied
 from cipher.discovery import Classifier
 from cipher.discovery.scan import report, save_scan, sqlite_identity
 from .postman import export
@@ -117,6 +118,20 @@ def verify() -> None:
         raise typer.Exit(1) from None
     typer.echo(report.model_dump_json())
     if not report.ok:
+        raise typer.Exit(1)
+
+
+@app.command("integrity")
+def check_integrity(baseline: bool = typer.Option(False, "--baseline")) -> None:
+    """Record a baseline or compare every configured connection with its baseline."""
+    actor = Principal(user_id="local-cli", display_name="Local CLI", role="security_admin")
+    try:
+        report = integrity.check(Runtime(), actor, establish=baseline)
+    except Exception:
+        typer.echo("Integrity check unavailable", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(json.dumps(report))
+    if not integrity.matches(report):
         raise typer.Exit(1)
 
 

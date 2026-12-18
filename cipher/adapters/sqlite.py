@@ -1,3 +1,4 @@
+import hashlib
 import sqlite3
 from collections.abc import Callable, Iterator
 from functools import wraps
@@ -46,7 +47,19 @@ class SQLiteAdapter:
 
     def __init__(self, path: str | Path, connection: str = "bank-sqlite") -> None:
         self.connection = connection
-        self.uri = Path(path).resolve().as_uri() + "?mode=ro"
+        self.path = Path(path).resolve()
+        self.uri = self.path.as_uri() + "?mode=ro"
+
+    @_safe
+    def file_revision(self) -> str:
+        """Read-only cache invalidation for the database file and its write-ahead log."""
+        with self.path.open("rb") as source:
+            digest = hashlib.file_digest(source, "sha256").hexdigest()
+        wal = self.path.with_name(self.path.name + "-wal")
+        if wal.exists() and wal.stat().st_size:
+            with wal.open("rb") as log:
+                digest += ":" + hashlib.file_digest(log, "sha256").hexdigest()
+        return digest
 
     @contextmanager
     def _open(self) -> Iterator[sqlite3.Connection]:

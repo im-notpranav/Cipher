@@ -58,6 +58,4 @@ def overview(request: Request) -> dict[str, Any]:
                 needs_review=sum(r.is_restricted_pending_review for r in records),
                 queries_today=total, masked_today=sum(h["masked"] for h in activity),
                 denied_today=sum(h["denied"] for h in activity), activity=activity,
-                chain_ok=rt.audit.verify().ok, integrity_ok=bool(report["baseline_at"]
-                and (len(rt.adapters) == 1 or report["cross_engine_match"])
-                and not any(c["tables"] for c in report["connections"])))
+                chain_ok=rt.audit.verify().ok, integrity_ok=integrity.matches(report))

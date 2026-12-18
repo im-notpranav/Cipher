@@ -284,3 +284,134 @@ def test_replaced_source(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
         assert result.status_code == 403 and "private-example" not in result.text
         login(c)
         assert c.get("/api/discovery", params=CONN).json()["columns"] == []
+
+
+def test_integrity_baseline(client: TestClient, db_path: Path) -> None:
+    runner = CliRunner()
+    login(client, "farhan")
+    empty = runner.invoke(app, ["integrity"])
+    assert empty.exit_code == 1 and json.loads(empty.output)["baseline_at"] is None
+    saved = runner.invoke(app, ["integrity", "--baseline"])
+    assert saved.exit_code == 0
+    baseline = json.loads(saved.output)
+    assert baseline["baseline_at"] and baseline["connections"][0]["tables"] == []
+    with closing(sqlite3.connect(db_path)) as db:
+        raw = db.execute("SELECT snapshot FROM baselines WHERE connection='bank-sqlite'").fetchone()[0]
+        assert len(json.loads(raw)["tables"]) == 9
+    assert client.get("/api/integrity").json() == baseline
+    assert client.post("/api/query", json=QUERY).status_code == 200
+    assert client.post("/api/integrity/check").json() == baseline
+    assert client.get("/api/overview").json()["integrity_ok"]
+    after = runner.invoke(app, ["integrity"])
+    assert after.exit_code == 0 and json.loads(after.output) == baseline
+    with closing(sqlite3.connect(db_path)) as db, db:
+        db.execute("CREATE TRIGGER broken BEFORE INSERT ON audit BEGIN SELECT RAISE(IGNORE); END")
+    failed = runner.invoke(app, ["integrity", "--baseline"])
+    assert failed.exit_code == 1 and "digest" not in failed.output
+    assert client.get("/api/integrity").json() == baseline
+    with closing(sqlite3.connect(db_path)) as db:
+        assert db.execute("SELECT snapshot FROM baselines").fetchone()[0] == raw
+
+
+def test_integrity_diff(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from cipher.api import create_app
+    runner = CliRunner()
+    for n in (1, 2):
+        fixture = db_path.with_name(f"fixture{n}.sqlite")
+        with closing(sqlite3.connect(fixture)) as db, db:
+            db.execute("CREATE TABLE customers(id INTEGER)")
+            db.execute("INSERT INTO customers VALUES(?)", (n,))
+            db.execute("CREATE TABLE accounts(id INTEGER)" if n == 1 else "CREATE TABLE loans(id INTEGER)")
+        monkeypatch.setenv("CIPHER_SQLITE_PATH", str(fixture))
+        if n == 1:
+            assert runner.invoke(app, ["integrity", "--baseline"]).exit_code == 0
+    with TestClient(create_app(), base_url="https://testserver") as c:
+        login(c)
+        assert not c.get("/api/overview").json()["integrity_ok"]
+        report = c.post("/api/integrity/check").json()
+        assert {d["kind"] for d in report["connections"][0]["tables"]} == {"added", "missing", "content"}
+        assert not c.get("/api/overview").json()["integrity_ok"]
+        changed = runner.invoke(app, ["integrity"])
+        assert changed.exit_code == 1 and json.loads(changed.output) == report
+
+
+def test_integrity_same_metadata(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+    from cipher.api import create_app
+
+    # Two synthetic fixtures simulate a change with identical filesystem metadata.
+    monkeypatch.setattr("cipher.api.sqlite_identity", lambda path: "same")
+    for number in (1, 2):
+        fixture = db_path.with_name(f"sample{number}.sqlite")
+        with closing(sqlite3.connect(fixture)) as db, db:
+            db.execute("CREATE TABLE sample(id INTEGER)")
+            db.execute("INSERT INTO sample VALUES(?)", (number,))
+        os.utime(fixture, (1700000000, 1700000000))
+        monkeypatch.setenv("CIPHER_SQLITE_PATH", str(fixture))
+        if number == 1:
+            size = fixture.stat().st_size
+            assert CliRunner().invoke(app, ["integrity", "--baseline"]).exit_code == 0
+    assert fixture.stat().st_size == size
+    with TestClient(create_app(), base_url="https://testserver") as c:
+        login(c)
+        assert not c.get("/api/overview").json()["integrity_ok"]
+
+
+def test_integrity_changes_during_check(client: TestClient, db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    login(client)
+    saved = CliRunner().invoke(app, ["integrity", "--baseline"])
+    assert saved.exit_code == 0
+    rt = client.app.state.runtime
+    with closing(sqlite3.connect(db_path)) as db:
+        before = db.execute("SELECT snapshot FROM baselines").fetchall()
+        with monkeypatch.context() as patch:
+            stamps = iter([rt.integrity_sources(), {"bank-sqlite": "changed"}])
+            patch.setattr(rt, "integrity_sources", lambda: next(stamps))
+            result = client.post("/api/integrity/check")
+            assert result.status_code == 502 and "digest" not in result.text
+        with monkeypatch.context() as patch:
+            adapter = rt.adapters["bank-sqlite"]
+            original = adapter.fingerprint
+            seen: set[str] = set()
+
+            def inconsistent(table: str) -> Any:
+                fp = original(table)
+                if table in seen:
+                    return fp.model_copy(update={"row_count": fp.row_count + 1})
+                seen.add(table)
+                return fp
+
+            patch.setattr(adapter, "fingerprint", inconsistent)
+            result = client.post("/api/integrity/check")
+            assert result.status_code == 502 and "digest" not in result.text
+        assert db.execute("SELECT snapshot FROM baselines").fetchall() == before
+    monkeypatch.setattr(rt.adapters["bank-sqlite"], "fingerprint", lambda *_: pytest.fail("rescan on GET"))
+    assert client.get("/api/integrity").json() == json.loads(saved.output)
+
+
+def test_wal_invalidation(db_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from cipher.adapters.sqlite import SQLiteAdapter
+    from cipher.api import create_app
+
+    fixture = db_path.with_name("wal-fixture.sqlite")
+    with closing(sqlite3.connect(fixture)) as writer:
+        writer.execute("PRAGMA journal_mode=WAL")
+        writer.execute("CREATE TABLE sample(id INTEGER)")
+    revision = SQLiteAdapter(fixture).file_revision()
+    with closing(sqlite3.connect(fixture)) as writer:
+        writer.execute("PRAGMA wal_autocheckpoint=0")
+        writer.execute("SELECT * FROM sample").fetchall()
+        writer.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        assert SQLiteAdapter(fixture).file_revision() == revision
+        initial = fixture.read_bytes()
+        monkeypatch.setenv("CIPHER_SQLITE_PATH", str(fixture))
+        assert CliRunner().invoke(app, ["integrity", "--baseline"]).exit_code == 0
+        with TestClient(create_app(), base_url="https://testserver") as c:
+            login(c)
+            assert c.get("/api/overview").json()["integrity_ok"]
+            # The independent test writer simulates a committed WAL-only change.
+            writer.execute("INSERT INTO sample VALUES(1)")
+            writer.commit()
+            assert fixture.read_bytes() == initial
+            assert not c.get("/api/overview").json()["integrity_ok"]
+            assert c.post("/api/integrity/check").json()["connections"][0]["tables"]
