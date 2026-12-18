@@ -134,7 +134,7 @@ def statement(task: str, ref: str, body: Search) -> str:
     if task == "volume":
         table, timestamp = "transactions", "txn_ts"
         month = f"SUBSTR(CAST({timestamp} AS TEXT),1,7)"
-        if body.start and body.end and body.start > body.end or body.end == date.max:
+        if (body.start and body.end and body.start > body.end) or body.end == date.max:
             raise Failure("INVALID_RANGE", 422)
         bounds = []
         if body.year:

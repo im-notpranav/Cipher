@@ -297,7 +297,7 @@ def build(out: Path, seed: int, n_customers: int, n_txn: int) -> dict[str, int]:
         gender = rng.choice(["M", "F"])
         name = fake.name_male() if gender == "M" else fake.name_female()
         names[cid] = name
-        first, last = (name.split() + ["x"])[:2]
+        first, last = ([*name.split(), "x"])[:2]
         email = f"{first.lower()}.{last.lower()}{rng.randrange(100)}@{rng.choice(['gmail.com', 'yahoo.co.in', 'outlook.com', 'rediffmail.com'])}"
         dob = date(1950, 1, 1) + timedelta(days=rng.randrange(365 * 55))
         customers.append(

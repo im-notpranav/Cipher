@@ -96,6 +96,10 @@ npm ci --prefix web
 .\.venv\Scripts\python data\generate.py
 ```
 
+**No pack?** Everything also runs on the generated stand-in bank. Use
+`data\bank.sqlite` wherever this README says `data\saffron_bank.sqlite`. The stand-in has the
+same nine-table shape, so the screens, masking, audit and integrity checks all work.
+
 Git ignores all database files. The SQLite schema is in
 [data/saffron_schema.sql](data/saffron_schema.sql). The app-database migration is in
 [cipher/api/migrations/001_workspace.sql](cipher/api/migrations/001_workspace.sql).
@@ -125,7 +129,7 @@ $env:CIPHER_HMAC_KEY = .\.venv\Scripts\python -c "import secrets; print(secrets.
 $env:CIPHER_DEMO_PASSWORD = .\.venv\Scripts\python -c "import secrets; print(secrets.token_urlsafe(20))"
 $env:CIPHER_DEMO = "1"
 $env:CIPHER_DEV = "1"
-$env:CIPHER_SQLITE_PATH = (Resolve-Path data\saffron_bank.sqlite).Path
+$env:CIPHER_SQLITE_PATH = (Resolve-Path data\saffron_bank.sqlite).Path  # or data\bank.sqlite
 $env:CIPHER_APP_DB = Join-Path (Get-Location) "cipher_saffron_app.db"
 echo $env:CIPHER_DEMO_PASSWORD
 .\.venv\Scripts\cipher seed-users
@@ -175,12 +179,16 @@ described in [docs/api.md](docs/api.md).
 
 ```powershell
 .\.venv\Scripts\python -m pytest
-.\.venv\Scripts\ruff check cipher tests data scripts web/e2e/employee.py --exclude cipher/contracts
-.\.venv\Scripts\ruff format --check cipher tests data scripts web/e2e/employee.py --exclude cipher/contracts
+.\.venv\Scripts\ruff check .
+.\.venv\Scripts\ruff format --check .
 npm run format:check --prefix web
 npm run lint --prefix web
 npm run build --prefix web
 ```
+
+The ruff rules live in `pyproject.toml`, so every machine runs the same checks. The whole
+repository passes them. GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml))
+runs the lint, format, test and web build steps on every push to `main`.
 
 The Python suite has 251 tests: contract tests, the gateway specification, an attack catalogue
 ([tests/attacks/CATALOGUE.md](tests/attacks/CATALOGUE.md)), API, discovery, migrations and
@@ -296,6 +304,8 @@ regular expressions, checksum validation and schema clues, which the problem sta
 The employee workspace matches plain-English requests to approved tasks with a small local
 vocabulary. Bank rows are never sent to any model.
 
+**Licence.** Cipher is released under the [MIT licence](LICENSE).
+
 **Reused code and templates.** The web app started from the official Vite React and TypeScript
 template (MIT). Everything else was written for this hackathon. Open-source libraries are listed
 with versions and licences in [docs/dependencies.md](docs/dependencies.md). Main licences: MIT,
@@ -321,9 +331,6 @@ ZENITH 2K26. It contains no application code from past projects, other hackathon
   secrets.
 - Demo mode (`CIPHER_DEMO=1`) gives every demo user one shared password. Use it only on a local
   machine.
-- `cipher/contracts/__init__.py` re-exports names without an `__all__` list, so a full-repository
-  lint reports unused imports there. The package is frozen by team agreement, so the lint command
-  above excludes it.
 - Some web screens, such as `web/src/screens/Policies.tsx`, are large and would be split into
   smaller components after the hackathon.
 

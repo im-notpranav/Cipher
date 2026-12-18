@@ -394,12 +394,14 @@ class TestIntegrity:
         assert a.content_hash == b.content_hash and a.schema_hash == b.schema_hash
 
     def test_any_change_detected(self):
-        snap = lambda rows: IntegritySnapshot(
-            engine=Engine.SQLITE,
-            connection="c",
-            taken_at=datetime.now(UTC),
-            tables=(fingerprint_rows("t", COLS_SQLITE, rows),),
-        )
+        def snap(rows: list[tuple[object, ...]]) -> IntegritySnapshot:
+            return IntegritySnapshot(
+                engine=Engine.SQLITE,
+                connection="c",
+                taken_at=datetime.now(UTC),
+                tables=(fingerprint_rows("t", COLS_SQLITE, rows),),
+            )
+
         before = snap([(1, 10.0, "2024-01-01", "a")])
         assert compare(before, snap([(1, 10.0, "2024-01-01", "a")])) == []
         kinds = {d.kind for d in compare(before, snap([(1, 10.01, "2024-01-01", "a")]))}

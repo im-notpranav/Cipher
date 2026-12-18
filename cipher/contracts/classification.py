@@ -35,7 +35,7 @@ class PiiType(StrEnum):
     AADHAAR = "AADHAAR"
     PASSPORT = "PASSPORT"
     VOTER_ID = "VOTER_ID"
-    SSN = "SSN"                      # US Social Security Number (NRI customers)
+    SSN = "SSN"  # US Social Security Number (NRI customers)
     # financial identifiers (often both labels)
     ACCOUNT_NUMBER = "ACCOUNT_NUMBER"
     CARD_NUMBER = "CARD_NUMBER"
@@ -46,18 +46,18 @@ class PiiType(StrEnum):
     INCOME = "INCOME"
     CREDIT_SCORE = "CREDIT_SCORE"
     # other
-    IFSC = "IFSC"                    # bank branch code: public, not personal
+    IFSC = "IFSC"  # bank branch code: public, not personal
     GSTIN = "GSTIN"
-    CUSTOMER_REF = "CUSTOMER_REF"    # internal id: not labelled, but usually hashed
-    FREE_TEXT = "FREE_TEXT"          # may contain embedded PII; scrubbed
+    CUSTOMER_REF = "CUSTOMER_REF"  # internal id: not labelled, but usually hashed
+    FREE_TEXT = "FREE_TEXT"  # may contain embedded PII; scrubbed
     OTHER_ID = "OTHER_ID"
 
 
 class ReviewStatus(StrEnum):
-    AUTO = "AUTO"                  # classifier was confident
+    AUTO = "AUTO"  # classifier was confident
     NEEDS_REVIEW = "NEEDS_REVIEW"  # uncertain: restricted until a human decides
-    CONFIRMED = "CONFIRMED"        # a human agreed with the classifier
-    OVERRIDDEN = "OVERRIDDEN"      # a human changed the classifier's answer
+    CONFIRMED = "CONFIRMED"  # a human agreed with the classifier
+    OVERRIDDEN = "OVERRIDDEN"  # a human changed the classifier's answer
 
 
 class ColumnRef(BaseModel):
@@ -119,7 +119,9 @@ class Classifier(Protocol):
 
     version: str
 
-    def classify(self, adapter: DatabaseAdapter, *, sample_size: int = 200) -> list[ClassificationRecord]: ...
+    def classify(
+        self, adapter: DatabaseAdapter, *, sample_size: int = 200
+    ) -> list[ClassificationRecord]: ...
 
 
 class TextScrubber(Protocol):

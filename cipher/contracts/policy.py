@@ -11,18 +11,26 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from cipher.contracts.classification import ClassificationRecord, PiiType, ReviewStatus, Sensitivity
+from cipher.contracts.classification import (
+    ClassificationRecord,
+    PiiType,
+    ReviewStatus,
+    Sensitivity,
+)
 
 
 class MaskAction(StrEnum):
     """SCRUB and HASH run after fetch. Both require a plain output column."""
-    FULL = "FULL"                      # value returned as stored
-    SCRUB = "SCRUB"                    # free text: embedded PII replaced with [TYPE] tokens
-    PARTIAL = "PARTIAL"                # keep show_first / show_last chars, mask the rest
-    AGGREGATE_ONLY = "AGGREGATE_ONLY"  # only inside SUM/AVG/COUNT/MIN/MAX, groups >= min_group
-    HASH = "HASH"                      # keyed HMAC token; plain output column only
-    REDACT = "REDACT"                  # constant "REDACTED"
-    DENY = "DENY"                      # any reference to the column rejects the query
+
+    FULL = "FULL"  # value returned as stored
+    SCRUB = "SCRUB"  # free text: embedded PII replaced with [TYPE] tokens
+    PARTIAL = "PARTIAL"  # keep show_first / show_last chars, mask the rest
+    AGGREGATE_ONLY = (
+        "AGGREGATE_ONLY"  # only inside SUM/AVG/COUNT/MIN/MAX, groups >= min_group
+    )
+    HASH = "HASH"  # keyed HMAC token; plain output column only
+    REDACT = "REDACT"  # constant "REDACTED"
+    DENY = "DENY"  # any reference to the column rejects the query
 
 
 # Higher = more restrictive. When several rules could apply, the most restrictive wins.
@@ -51,8 +59,12 @@ class MaskRule(BaseModel):
     @model_validator(mode="after")
     def _check(self) -> MaskRule:
         if self.action is MaskAction.PARTIAL and self.show_first + self.show_last == 0:
-            raise ValueError("PARTIAL needs show_first or show_last > 0 (use REDACT to hide everything)")
-        if self.action is not MaskAction.PARTIAL and (self.show_first or self.show_last):
+            raise ValueError(
+                "PARTIAL needs show_first or show_last > 0 (use REDACT to hide everything)"
+            )
+        if self.action is not MaskAction.PARTIAL and (
+            self.show_first or self.show_last
+        ):
             raise ValueError("show_first/show_last only apply to PARTIAL")
         return self
 
@@ -80,8 +92,8 @@ DENY = MaskRule(action=MaskAction.DENY)
 
 
 class Permission(StrEnum):
-    QUERY_DATA = "QUERY_DATA"          # run queries against source data
-    COMPARE_ROLES = "COMPARE_ROLES"    # run one query under several roles (server-side)
+    QUERY_DATA = "QUERY_DATA"  # run queries against source data
+    COMPARE_ROLES = "COMPARE_ROLES"  # run one query under several roles (server-side)
     VIEW_AUDIT = "VIEW_AUDIT"
     EDIT_POLICIES = "EDIT_POLICIES"
     REVIEW_CLASSIFICATION = "REVIEW_CLASSIFICATION"
@@ -98,12 +110,14 @@ class RolePolicy(BaseModel):
     display_name: str
     version: int = Field(ge=1)
     permissions: frozenset[Permission]
-    allowed_tables: frozenset[str] = frozenset()        # lower-case table names
-    column_rules: dict[str, MaskRule] = {}               # "table.column" -> rule (highest precedence)
+    allowed_tables: frozenset[str] = frozenset()  # lower-case table names
+    column_rules: dict[
+        str, MaskRule
+    ] = {}  # "table.column" -> rule (highest precedence)
     pii_type_rules: dict[PiiType, MaskRule] = {}
     sensitivity_rules: dict[Sensitivity, MaskRule] = {}
-    unlabelled_rule: MaskRule = FULL                     # classified, no labels, no pii_type rule
-    unreviewed_rule: MaskRule = DENY                     # NEEDS_REVIEW or never classified
+    unlabelled_rule: MaskRule = FULL  # classified, no labels, no pii_type rule
+    unreviewed_rule: MaskRule = DENY  # NEEDS_REVIEW or never classified
     max_rows: int = Field(default=500, ge=1, le=10_000)
 
     @field_validator("unreviewed_rule")
@@ -131,8 +145,10 @@ class RolePolicy(BaseModel):
     def _keys(keys: list[str], size: int) -> list[str]:
         result: list[str] = []
         for key in keys:
-            if not isinstance(key, str) or len(key.split(".")) != size or any(
-                not part or part.strip() != part for part in key.split(".")
+            if (
+                not isinstance(key, str)
+                or len(key.split(".")) != size
+                or any(not part or part.strip() != part for part in key.split("."))
             ):
                 raise ValueError("Invalid policy key")
             result.append(key.lower())
@@ -167,7 +183,10 @@ class RolePolicy(BaseModel):
         if record.pii_type is not None and record.pii_type in self.pii_type_rules:
             return self.pii_type_rules[record.pii_type]
         if record.labels:
-            candidates = [self.sensitivity_rules.get(label, DENY) for label in sorted(record.labels)]
+            candidates = [
+                self.sensitivity_rules.get(label, DENY)
+                for label in sorted(record.labels)
+            ]
             winner = max(candidates, key=lambda r: RESTRICTIVENESS[r.action])
             tied = [r for r in candidates if r.action == winner.action]
             if winner.action == MaskAction.AGGREGATE_ONLY:
@@ -177,8 +196,12 @@ class RolePolicy(BaseModel):
                 last = min(r.show_last for r in tied)
                 if not (first or last):
                     return MaskRule(action=MaskAction.REDACT)
-                return _Intersection(action=winner.action, show_first=first, show_last=last,
-                                     threshold=max(r.full_mask_through for r in tied),
-                                     mask_char=min(r.mask_char for r in tied))
+                return _Intersection(
+                    action=winner.action,
+                    show_first=first,
+                    show_last=last,
+                    threshold=max(r.full_mask_through for r in tied),
+                    mask_char=min(r.mask_char for r in tied),
+                )
             return winner
         return self.unlabelled_rule

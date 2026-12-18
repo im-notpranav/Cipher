@@ -71,7 +71,9 @@ def canonical_value(v: object) -> str:
 
 def row_digest(values: Sequence[object]) -> bytes:
     parts = (canonical_value(v) for v in values)
-    payload = "".join(f"{len(p)}:{p};" for p in parts)  # length-prefixed: no separator collisions
+    payload = "".join(
+        f"{len(p)}:{p};" for p in parts
+    )  # length-prefixed: no separator collisions
     return hashlib.sha256(payload.encode("utf-8")).digest()
 
 
@@ -90,7 +92,9 @@ class TableFingerprint(BaseModel):
     content_hash: str
 
 
-def fingerprint_rows(table: str, columns: Sequence[ColumnInfo], rows: Iterable[Sequence[object]]) -> TableFingerprint:
+def fingerprint_rows(
+    table: str, columns: Sequence[ColumnInfo], rows: Iterable[Sequence[object]]
+) -> TableFingerprint:
     """Order-independent multiset hash: sum of per-row SHA-256 mod 2^256.
 
     This detects any accidental or ordinary change, and it is enough for a read-only demo. It is not
@@ -99,9 +103,15 @@ def fingerprint_rows(table: str, columns: Sequence[ColumnInfo], rows: Iterable[S
     acc = 0
     count = 0
     # Saffron stores ISO text in SQLite and native timestamps / JSONB in PostgreSQL.
-    timestamps = [i for i, c in enumerate(columns) if type_family(c.data_type) == "TIMESTAMP"]
-    objects = [i for i, c in enumerate(columns) if c.data_type.upper() in {"JSON", "JSONB"}
-               or (table.lower(), c.name.lower()) == ("kyc_records", "kyc_meta")]
+    timestamps = [
+        i for i, c in enumerate(columns) if type_family(c.data_type) == "TIMESTAMP"
+    ]
+    objects = [
+        i
+        for i, c in enumerate(columns)
+        if c.data_type.upper() in {"JSON", "JSONB"}
+        or (table.lower(), c.name.lower()) == ("kyc_records", "kyc_meta")
+    ]
     for row in rows:
         if timestamps or objects:
             row = list(row)
@@ -111,7 +121,9 @@ def fingerprint_rows(table: str, columns: Sequence[ColumnInfo], rows: Iterable[S
             for i in objects:
                 if row[i] is not None:
                     value = json.loads(row[i]) if isinstance(row[i], str) else row[i]
-                    row[i] = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+                    row[i] = json.dumps(
+                        value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+                    )
         acc = (acc + int.from_bytes(row_digest(row), "big")) % _MOD
         count += 1
     return TableFingerprint(
@@ -134,7 +146,10 @@ class IntegritySnapshot(BaseModel):
     @property
     def digest(self) -> str:
         """One hash for the whole database, independent of the engine."""
-        lines = sorted(f"{t.table}|{t.row_count}|{t.schema_hash}|{t.content_hash}" for t in self.tables)
+        lines = sorted(
+            f"{t.table}|{t.row_count}|{t.schema_hash}|{t.content_hash}"
+            for t in self.tables
+        )
         return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
 
 
@@ -161,9 +176,30 @@ def compare(before: IntegritySnapshot, after: IntegritySnapshot) -> list[TableDi
             diffs.append(TableDiff(table=name, kind="added"))
             continue
         if tb.row_count != ta.row_count:
-            diffs.append(TableDiff(table=name, kind="row_count", before=str(tb.row_count), after=str(ta.row_count)))
+            diffs.append(
+                TableDiff(
+                    table=name,
+                    kind="row_count",
+                    before=str(tb.row_count),
+                    after=str(ta.row_count),
+                )
+            )
         if tb.schema_hash != ta.schema_hash:
-            diffs.append(TableDiff(table=name, kind="schema", before=tb.schema_hash, after=ta.schema_hash))
+            diffs.append(
+                TableDiff(
+                    table=name,
+                    kind="schema",
+                    before=tb.schema_hash,
+                    after=ta.schema_hash,
+                )
+            )
         if tb.content_hash != ta.content_hash:
-            diffs.append(TableDiff(table=name, kind="content", before=tb.content_hash, after=ta.content_hash))
+            diffs.append(
+                TableDiff(
+                    table=name,
+                    kind="content",
+                    before=tb.content_hash,
+                    after=ta.content_hash,
+                )
+            )
     return diffs

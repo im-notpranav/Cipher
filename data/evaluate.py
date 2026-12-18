@@ -29,10 +29,10 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from cipher.adapters.sqlite import SQLiteAdapter
-from cipher.contracts import Principal, QueryDenied, Sensitivity
-from cipher.discovery import Classifier, TextScrubber
-from cipher.discovery.detectors import DETECTORS
+from cipher.adapters.sqlite import SQLiteAdapter  # noqa: E402 - repo root is added to sys.path above
+from cipher.contracts import Principal, QueryDenied, Sensitivity  # noqa: E402 - repo root is added to sys.path above
+from cipher.discovery import Classifier, TextScrubber  # noqa: E402 - repo root is added to sys.path above
+from cipher.discovery.detectors import DETECTORS  # noqa: E402 - repo root is added to sys.path above
 
 SOURCE = ROOT / "data/bank.sqlite"
 TRUTH = ROOT / "tests/ground_truth.csv"
@@ -294,35 +294,22 @@ def main() -> int:
     ]
 
     base = score(Classifier().classify(SQLiteAdapter(SOURCE)), expected)
-    lines += (
-        [
-            "## 1. Discovery on the stand-in bank database",
-            "",
-            (
-                f"{base['columns']} columns, {base['sensitive']} sensitive in the hand-labelled ground truth "
-                "(`tests/ground_truth.csv`)."
-            ),
-            "",
-        ]
-        + label_table(base)
-        + [
-            "",
-            (
-                f"- Sensitive columns caught: **{base['caught']} of {base['sensitive']}** "
-                f"({pct(base['caught'], base['sensitive'])})."
-            ),
-            (
-                f"- Exact PII type right: {base['type_hits']} of {base['typed']} typed columns "
-                f"({pct(base['type_hits'], base['typed'])})."
-            ),
-            (
-                f"- Auto-approved: {base['auto']}, of which {base['auto_right']} correct "
-                f"({pct(base['auto_right'], base['auto'])}). Sent to human review: {base['review']}."
-            ),
-            f"- Sensitive columns auto-approved as safe (the dangerous error): **{len(base['unsafe'])}**.",
-            "",
-        ]
-    )
+    lines += [
+        "## 1. Discovery on the stand-in bank database",
+        "",
+        (
+            f"{base['columns']} columns, {base['sensitive']} sensitive in the hand-labelled ground truth "
+            "(`tests/ground_truth.csv`)."
+        ),
+        "",
+        *label_table(base),
+        "",
+        f"- Sensitive columns caught: **{base['caught']} of {base['sensitive']}** ({pct(base['caught'], base['sensitive'])}).",
+        f"- Exact PII type right: {base['type_hits']} of {base['typed']} typed columns ({pct(base['type_hits'], base['typed'])}).",
+        f"- Auto-approved: {base['auto']}, of which {base['auto_right']} correct ({pct(base['auto_right'], base['auto'])}). Sent to human review: {base['review']}.",
+        f"- Sensitive columns auto-approved as safe (the dangerous error): **{len(base['unsafe'])}**.",
+        "",
+    ]
 
     with TemporaryDirectory() as folder:
         fresh = Path(folder) / "unseen.sqlite"
@@ -353,69 +340,44 @@ def main() -> int:
         "**Unseen data:** a new database from a different random seed (2,000 customers, 20,000 transactions).",
         "",
     ]
-    lines += label_table(unseen) + [
+    lines += [
+        *label_table(unseen),
         "",
-        (
-            f"Caught {unseen['caught']} of {unseen['sensitive']} sensitive columns; "
-            f"{len(unseen['unsafe'])} unsafe auto-approvals."
-        ),
+        f"Caught {unseen['caught']} of {unseen['sensitive']} sensitive columns; {len(unseen['unsafe'])} unsafe auto-approvals.",
         "",
-        (
-            "**Names hidden:** the same unseen data with every column renamed `col_01`, `col_02`, and so on. "
-            "Only values and declared types count."
-        ),
+        "**Names hidden:** the same unseen data with every column renamed `col_01`, `col_02`, and so on. Only values and declared types count.",
         "",
     ]
-    lines += label_table(blind) + [
+    lines += [
+        *label_table(blind),
         "",
-        (
-            f"Caught {blind['caught']} of {blind['sensitive']} sensitive columns from values alone. "
-            f"Sent to review: {blind['review']}. Unsafe auto-approvals: {len(blind['unsafe'])}."
-        ),
+        f"Caught {blind['caught']} of {blind['sensitive']} sensitive columns from values alone. Sent to review: {blind['review']}. Unsafe auto-approvals: {len(blind['unsafe'])}.",
         f"Missed without names: {', '.join(blind['missed']) or 'none'}.",
         f"Unsafe without names: {', '.join(blind['unsafe']) or 'none'}.",
         "",
     ]
 
     with sqlite3.connect(f"{SOURCE.as_uri()}?mode=ro", uri=True) as db:
-        lines += (
-            [
-                "## 3. Format detectors, value by value",
-                "",
-                (
-                    "Every stored value of each identifier column, plus every value of every non-sensitive column "
-                    "to count false hits. About 15% of Aadhaar and card checksums are deliberately invalid in the "
-                    "data, as the problem statement warns, so detection uses the format and treats the checksum as "
-                    "extra evidence."
-                ),
-                "",
-            ]
-            + detectors(db, expected)
-            + [
-                "",
-                (
-                    "The date detector also fires on ordinary dates such as `opened_on`. That is expected: the "
-                    "classifier never labels a date column as date of birth from the format alone. It needs a name "
-                    "hint, and otherwise leaves the column unlabelled or sends it to review."
-                ),
-                "",
-            ]
-        )
-        lines += (
-            [
-                "## 4. Free-text scrubbing",
-                "",
-                (
-                    "Identifiers found with an independent pattern (9+ digit runs, emails and UPI handles, PAN shapes, "
-                    "spaced Aadhaar), then checked again after scrubbing."
-                ),
-                "",
-            ]
-            + free_text(db)
-            + [""]
-        )
+        lines += [
+            "## 3. Format detectors, value by value",
+            "",
+            "Every stored value of each identifier column, plus every value of every non-sensitive column to count false hits. About 15% of Aadhaar and card checksums are deliberately invalid in the data, as the problem statement warns, so detection uses the format and treats the checksum as extra evidence.",
+            "",
+            *detectors(db, expected),
+            "",
+            "The date detector also fires on ordinary dates such as `opened_on`. That is expected: the classifier never labels a date column as date of birth from the format alone. It needs a name hint, and otherwise leaves the column unlabelled or sends it to review.",
+            "",
+        ]
+        lines += [
+            "## 4. Free-text scrubbing",
+            "",
+            "Identifiers found with an independent pattern (9+ digit runs, emails and UPI handles, PAN shapes, spaced Aadhaar), then checked again after scrubbing.",
+            "",
+            *free_text(db),
+            "",
+        ]
 
-    lines += ["## 5. Gateway, end to end", ""] + gateway(expected) + [""]
+    lines += ["## 5. Gateway, end to end", "", *gateway(expected), ""]
     OUT.write_text("\n".join(lines), encoding="utf-8")
     print(f"wrote {OUT}")
     return 0

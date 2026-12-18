@@ -163,7 +163,7 @@ def _classify(
         )
     elif expected is None:
         # Avoid approving an unknown column merely because no detector matched.
-        if col.primary_key and family == "INTEGER" or financial_term(col.name):
+        if (col.primary_key and family == "INTEGER") or financial_term(col.name):
             confidence = 0.85
         elif family == "TIMESTAMP" or (
             family == "DATE" and col.name.lower().endswith(_EVENT_SUFFIXES)

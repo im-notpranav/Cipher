@@ -37,3 +37,15 @@ include = ["cipher*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+extend-exclude = ["web/node_modules", "web/dist"]
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, import order, bugbear, pyupgrade, simplify, comprehensions,
+# misc, ruff-specific, blind except and implicit string concatenation.
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4", "PIE", "RUF", "BLE", "ISC"]
+# Line length is enforced by `ruff format`; long string literals are left intact.
+ignore = ["E501"]

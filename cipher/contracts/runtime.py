@@ -9,8 +9,13 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Never, Protocol
 
 from pydantic import (
-    BaseModel, ConfigDict, Field, ModelWrapValidatorHandler, ValidationError,
-    model_serializer, model_validator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ModelWrapValidatorHandler,
+    ValidationError,
+    model_serializer,
+    model_validator,
 )
 
 from cipher.contracts.classification import ColumnRef, PiiType, Sensitivity
@@ -29,7 +34,9 @@ class Engine(StrEnum):
 
     @property
     def sqlglot_dialect(self) -> str:
-        return {"sqlite": "sqlite", "postgres": "postgres", "mysql": "mysql"}[self.value]
+        return {"sqlite": "sqlite", "postgres": "postgres", "mysql": "mysql"}[
+            self.value
+        ]
 
 
 # ── schema ────────────────────────────────────────────────────────────────────
@@ -39,7 +46,7 @@ class ColumnInfo(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     name: str
-    data_type: str          # as the engine reports it, e.g. "VARCHAR(10)", "NUMERIC(14,2)"
+    data_type: str  # as the engine reports it, e.g. "VARCHAR(10)", "NUMERIC(14,2)"
     nullable: bool = True
     primary_key: bool = False
 
@@ -56,7 +63,7 @@ class SchemaInfo(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     engine: Engine
-    connection: str          # connection id, e.g. "bank-sqlite"
+    connection: str  # connection id, e.g. "bank-sqlite"
     tables: tuple[TableInfo, ...]
 
     @model_validator(mode="after")
@@ -92,7 +99,9 @@ class RawResult(BaseModel):
 
     @model_validator(mode="wrap")
     @classmethod
-    def _safe(cls, data: object, handler: ModelWrapValidatorHandler[RawResult]) -> RawResult:
+    def _safe(
+        cls, data: object, handler: ModelWrapValidatorHandler[RawResult]
+    ) -> RawResult:
         try:
             return handler(data)
         except ValidationError:
@@ -152,9 +161,9 @@ class Principal(BaseModel):
 class ResultColumn(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    name: str                          # output name as the user sees it
-    source: ColumnRef | None           # None for computed columns with no single source
-    action: MaskAction                 # the rule that was applied
+    name: str  # output name as the user sees it
+    source: ColumnRef | None  # None for computed columns with no single source
+    action: MaskAction  # the rule that was applied
     labels: frozenset[Sensitivity] = frozenset()
     pii_type: PiiType | None = None
     show_first: int | None = None
@@ -177,7 +186,9 @@ class MaskingResult(BaseModel):
     rows: tuple[tuple[Cell, ...], ...]
     row_count: int
     truncated: bool = False
-    suppressed_groups: int = 0         # AGGREGATE_ONLY groups below min_group that were dropped
+    suppressed_groups: int = (
+        0  # AGGREGATE_ONLY groups below min_group that were dropped
+    )
     elapsed_ms: float = Field(ge=0.0, default=0.0)
 
     @property
@@ -187,26 +198,35 @@ class MaskingResult(BaseModel):
 
 class DenyReason(StrEnum):
     PARSE_ERROR = "PARSE_ERROR"
-    NOT_SELECT = "NOT_SELECT"                       # INSERT/UPDATE/DELETE/DDL/PRAGMA/ATTACH/…
+    NOT_SELECT = "NOT_SELECT"  # INSERT/UPDATE/DELETE/DDL/PRAGMA/ATTACH/…
     MULTIPLE_STATEMENTS = "MULTIPLE_STATEMENTS"
-    PERMISSION = "PERMISSION"                       # role lacks the Permission for this action
+    PERMISSION = "PERMISSION"  # role lacks the Permission for this action
     TABLE_NOT_ALLOWED = "TABLE_NOT_ALLOWED"
     UNKNOWN_TABLE = "UNKNOWN_TABLE"
     UNKNOWN_COLUMN = "UNKNOWN_COLUMN"
     COLUMN_DENIED = "COLUMN_DENIED"
     UNREVIEWED_COLUMN = "UNREVIEWED_COLUMN"
     FUNCTION_NOT_ALLOWED = "FUNCTION_NOT_ALLOWED"
-    HASH_COLUMN_MISUSE = "HASH_COLUMN_MISUSE"       # hashed column used outside a plain projection
-    AGGREGATE_REQUIRED = "AGGREGATE_REQUIRED"       # AGGREGATE_ONLY column used raw
-    AUDIT_UNAVAILABLE = "AUDIT_UNAVAILABLE"         # fail-closed
-    ENGINE_ERROR = "ENGINE_ERROR"                   # sanitised; never echoes engine messages
+    HASH_COLUMN_MISUSE = (
+        "HASH_COLUMN_MISUSE"  # hashed column used outside a plain projection
+    )
+    AGGREGATE_REQUIRED = "AGGREGATE_REQUIRED"  # AGGREGATE_ONLY column used raw
+    AUDIT_UNAVAILABLE = "AUDIT_UNAVAILABLE"  # fail-closed
+    ENGINE_ERROR = "ENGINE_ERROR"  # sanitised; never echoes engine messages
     TIMEOUT = "TIMEOUT"
 
 
 class QueryDenied(Exception):
     """Raised by the gateway. `safe_message` is shown to the user and must not contain data values."""
 
-    def __init__(self, reason: DenyReason, safe_message: str, *, column: ColumnRef | None = None, audit_seq: int | None = None) -> None:
+    def __init__(
+        self,
+        reason: DenyReason,
+        safe_message: str,
+        *,
+        column: ColumnRef | None = None,
+        audit_seq: int | None = None,
+    ) -> None:
         super().__init__(f"{reason}: {safe_message}")
         self.reason = reason
         self.safe_message = safe_message
@@ -217,6 +237,13 @@ class QueryDenied(Exception):
 class Gateway(Protocol):
     """Implemented in cipher/gateway. Every call writes exactly one audit event, allowed or denied."""
 
-    def run(self, principal: Principal, sql: str, *, connection: str, as_role: str | None = None) -> MaskingResult:
+    def run(
+        self,
+        principal: Principal,
+        sql: str,
+        *,
+        connection: str,
+        as_role: str | None = None,
+    ) -> MaskingResult:
         """Raises QueryDenied. If the audit write fails, raises QueryDenied(AUDIT_UNAVAILABLE) and returns no rows."""
         ...

@@ -86,7 +86,7 @@ def defaults() -> dict[str, RolePolicy]:
         {T.PERSON_NAME: MaskRule(action=A.HASH)},
         {
             TICKET: REDACT,
-            **{name: REDACT for name in TICKET_TEXT},
+            **dict.fromkeys(TICKET_TEXT, REDACT),
             "customers.segment": FULL,
         },
         MaskRule(action=A.AGGREGATE_ONLY, min_group=5),
@@ -102,15 +102,14 @@ def defaults() -> dict[str, RolePolicy]:
             "accounts.balance": FULL,
             "accounts.curr_bal": FULL,
             TICKET: REDACT,
-            **{name: REDACT for name in TICKET_TEXT},
+            **dict.fromkeys(TICKET_TEXT, REDACT),
         },
     )
     add(
         "kyc_officer",
         {P.QUERY_DATA, P.REVIEW_CLASSIFICATION},
-        {
-            t: FULL
-            for t in (
+        dict.fromkeys(
+            (
                 T.PERSON_NAME,
                 T.PHONE,
                 T.PAN,
@@ -121,8 +120,9 @@ def defaults() -> dict[str, RolePolicy]:
                 T.PASSPORT,
                 T.VOTER_ID,
                 T.SSN,
-            )
-        },
+            ),
+            FULL,
+        ),
         {},
     )
     add(

@@ -27,10 +27,10 @@ from data.load_postgres import load_demo
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests/gateway"))
-import gateway_fixtures as fixtures
+import gateway_fixtures as fixtures  # noqa: E402 - needs the spec folder on sys.path
 
 # Collect every protected spec case a second time with our live adapter fixture.
-from test_gateway_spec import *
+from test_gateway_spec import *  # noqa: E402, F403 - reruns every spec case on PostgreSQL
 
 sys.path.pop(0)
 

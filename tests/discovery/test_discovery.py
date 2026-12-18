@@ -95,7 +95,7 @@ def test_free_text_threshold() -> None:
     (record,) = Classifier().classify(stub("field", values))
     assert record.pii_type == P.FREE_TEXT and record.labels == {S.PII_HIGH}
     assert record.match_rate == 0.05 and "secret" not in record.model_dump_json()
-    (below,) = Classifier().classify(stub("field", values + ["plain"]))
+    (below,) = Classifier().classify(stub("field", [*values, "plain"]))
     assert below.pii_type is None and below.status == Status.NEEDS_REVIEW
 
 

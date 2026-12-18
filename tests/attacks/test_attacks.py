@@ -100,7 +100,7 @@ def gateway(
         36: "SELECT regexp('x',mobile) FROM customers",
         39: "SELECT json_extract(mobile,'$') FROM customers",
         43: "SELECT mobile FROM customers UNION SELECT amount FROM transactions",
-        46: "SELECT mobіle FROM customers",
+        46: "SELECT mobіle FROM customers",  # noqa: RUF001 - Cyrillic homoglyph attack
         47: "SELECT pan FROM kyc",
         48: "SELECT name FROM sqlite_master",
         49: "SELECT * FROM information_schema.tables",
@@ -188,7 +188,7 @@ def test_scalars_and_truncation(gateway: build_gateway, db: SQLiteAdapter) -> No
 
 
 def test_threshold(gateway: build_gateway, db: SQLiteAdapter) -> None:
-    # 20–23, 26, 54
+    # 20-23, 26, 54
     for fn, size in (("SUM", 4), ("MIN", 1), ("MAX", 1)):
         sql = f"SELECT {fn}(balance) FROM accounts WHERE account_id <= {size}"
         result = gateway.run(USER, sql, connection="bank")

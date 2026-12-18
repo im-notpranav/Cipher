@@ -111,7 +111,7 @@ TICKETS = [
         "description": f"Customer called from {c['mobile']} about PAN {k['pan']} update.",
         "status": "OPEN" if c["customer_id"] % 2 else "CLOSED",
     }
-    for c, k in zip(CUSTOMERS, KYC)
+    for c, k in zip(CUSTOMERS, KYC, strict=True)
 ]
 
 TABLES: dict[str, list[dict[str, Any]]] = {

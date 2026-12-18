@@ -372,3 +372,15 @@ folders and changing `cipher/contracts/` for it. Codex: please review these chan
   Console/Compare presets now use Saffron columns. `tests/api/test_saffron_demo.py` runs all ten.
   `docs/cipher.postman_collection.json` examples use `mob_no`.
 - Not covered: names inside free text (`ticket_text`, `kyc_meta.father_name`) are still not scrubbed.
+
+## 2026-12-19 Claude Code: repository lint config and contracts tidy (user approved)
+
+- `pyproject.toml` now holds the ruff rules, so every machine and CI run the same lint. `ruff check .`
+  and `ruff format --check .` pass on the whole repository.
+- `cipher/contracts/` (frozen) changed with the user's approval, without behaviour changes:
+  `__init__.py` lists `__all__` explicitly (same 56 names as before, checked), imports are sorted,
+  files are formatted, and the fail-closed `except Exception` in `normalise_query` carries a `noqa`
+  with its reason. `CONTRACT_VERSION` is unchanged.
+- Codex-owned files touched by `ruff --fix` only: `cipher/api/seed_policies.py` (`dict.fromkeys`),
+  `cipher/api/tasks.py` and `cipher/discovery/classifier.py` (parentheses that make the existing
+  `and`/`or` precedence explicit), `cipher/api/work.py` (formatting).

@@ -45,11 +45,11 @@ def _token(match: re.Match[str]) -> str:
 # of customer names. Prefer removing extra words over releasing a possible signature.
 _CONTEXT = re.compile(
     r"(\b(?:my+y?\s+n[a-z]{2,6}\s+is|name(?:\s+is)?|caller|regards|thank you|sincerely|i am|mera naam)"
-    r"[\s,:=-]{1,12})([^\W\d_][\w'’.-]{0,39}(?:[ \t]+[^\W\d_][\w'’.-]{0,39}){0,4})",
+    r"[\s,:=-]{1,12})([^\W\d_][\w'’.-]{0,39}(?:[ \t]+[^\W\d_][\w'’.-]{0,39}){0,4})",  # noqa: RUF001 - names use curly apostrophes
     re.IGNORECASE,
 )
 _NAME = re.compile(
-    r"(?<![\w@])(?:[A-Z][a-z'’.-]+|[A-Z]{2,})(?:[ \t]+(?:[A-Z][a-z'’.-]+|[A-Z]{2,})){1,3}(?![\w@])"
+    r"(?<![\w@])(?:[A-Z][a-z'’.-]+|[A-Z]{2,})(?:[ \t]+(?:[A-Z][a-z'’.-]+|[A-Z]{2,})){1,3}(?![\w@])"  # noqa: RUF001 - names use curly apostrophes
 )
 _JSON_KEY = re.compile(
     r"(?:name|cust_nm|father|mother|guardian|phone|mobile|ssn|pan|aadhaar|email|address|dob|account|card|balance|income)",

@@ -27,10 +27,10 @@ UNPARSEABLE = "<unparseable>"
 
 
 class Decision(StrEnum):
-    ALLOWED = "ALLOWED"   # returned with no masking applied
-    MASKED = "MASKED"     # returned with at least one masked column
-    DENIED = "DENIED"     # rejected by policy or the allow-list
-    ERROR = "ERROR"       # failed for a technical reason (sanitised)
+    ALLOWED = "ALLOWED"  # returned with no masking applied
+    MASKED = "MASKED"  # returned with at least one masked column
+    DENIED = "DENIED"  # rejected by policy or the allow-list
+    ERROR = "ERROR"  # failed for a technical reason (sanitised)
 
 
 class AuditAction(StrEnum):
@@ -74,14 +74,16 @@ class AuditDraft(BaseModel):
     decision: Decision
     engine: Engine | None = None
     connection: str | None = None
-    query_fingerprint: str | None = None     # from normalise_query, never raw SQL
-    query_hash: str | None = None            # sha256 hex of query_fingerprint
+    query_fingerprint: str | None = None  # from normalise_query, never raw SQL
+    query_hash: str | None = None  # sha256 hex of query_fingerprint
     tables: tuple[str, ...] = ()
     rules: tuple[AppliedRule, ...] = ()
     row_count: int | None = None
     deny_reason: DenyReason | None = None
     policy_version: int | None = None
-    detail: str | None = Field(default=None, max_length=200)  # safe text only, e.g. "support v4 -> v5"
+    detail: str | None = Field(
+        default=None, max_length=200
+    )  # safe text only, e.g. "support v4 -> v5"
 
     @field_validator("at")
     @classmethod
@@ -140,7 +142,9 @@ def chain_hash(prev_hash: str, seq: int, event_id: str, draft: AuditDraft) -> st
     the sink must store `at` losslessly (microseconds included).
     """
     body = {"seq": seq, "event_id": event_id, **draft.model_dump(mode="json")}
-    payload = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    payload = json.dumps(
+        body, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
     return hashlib.sha256((prev_hash + payload).encode("utf-8")).hexdigest()
 
 
@@ -151,12 +155,23 @@ def verify_events(events: Iterable[AuditEvent]) -> ChainReport:
     checked = 0
     for ev in events:
         if ev.seq != expected_seq:
-            return ChainReport(ok=False, checked=checked, first_bad_seq=ev.seq, reason="sequence gap")
+            return ChainReport(
+                ok=False, checked=checked, first_bad_seq=ev.seq, reason="sequence gap"
+            )
         if ev.prev_hash != prev:
-            return ChainReport(ok=False, checked=checked, first_bad_seq=ev.seq, reason="prev_hash mismatch")
-        draft = AuditDraft.model_validate(ev.model_dump(exclude={"seq", "event_id", "prev_hash", "hash"}))
+            return ChainReport(
+                ok=False,
+                checked=checked,
+                first_bad_seq=ev.seq,
+                reason="prev_hash mismatch",
+            )
+        draft = AuditDraft.model_validate(
+            ev.model_dump(exclude={"seq", "event_id", "prev_hash", "hash"})
+        )
         if chain_hash(prev, ev.seq, ev.event_id, draft) != ev.hash:
-            return ChainReport(ok=False, checked=checked, first_bad_seq=ev.seq, reason="hash mismatch")
+            return ChainReport(
+                ok=False, checked=checked, first_bad_seq=ev.seq, reason="hash mismatch"
+            )
         prev = ev.hash
         expected_seq += 1
         checked += 1
@@ -166,7 +181,9 @@ def verify_events(events: Iterable[AuditEvent]) -> ChainReport:
 # ── query fingerprint ─────────────────────────────────────────────────────────
 
 
-def normalise_query(sql: str, dialect: str, *, known_identifiers: Iterable[str] | None = None) -> str:
+def normalise_query(
+    sql: str, dialect: str, *, known_identifiers: Iterable[str] | None = None
+) -> str:
     """Parse first, then render only trusted tokens. Never render arbitrary AST strings."""
     try:
         engine = sqlglot.Dialect.get_or_raise(dialect)
@@ -177,37 +194,124 @@ def normalise_query(sql: str, dialect: str, *, known_identifiers: Iterable[str] 
 
         tokens = engine.tokenize(sql)
         statements = QuietParser(dialect=engine).parse(tokens, sql)
-        if not statements or any(not isinstance(s, (exp.Select, exp.Union, exp.Drop)) for s in statements):
+        if not statements or any(
+            not isinstance(s, (exp.Select, exp.Union, exp.Drop)) for s in statements
+        ):
             return UNPARSEABLE
         known = {name.lower() for name in known_identifiers or ()}
         names: dict[str, str] = {}
         parts: list[str] = []
-        syntax = set(
-            "SELECT FROM WHERE LIKE AND OR NOT IS IN AS BY GROUP GROUP_BY ORDER ORDER_BY "
-            "EXISTS LIMIT OFFSET HAVING DISTINCT WITH UNION ALL JOIN INNER LEFT RIGHT OUTER ON "
-            "DROP TABLE ASC DESC NULL BETWEEN CASE WHEN THEN ELSE END TRUE FALSE "
-            "GROUP BY ORDER BY SUM COUNT AVG MAX MIN".split()
-        ) | {"GROUP BY", "ORDER BY"}
-        functions = {"COUNT", "SUM", "AVG", "MAX", "MIN", "LOWER", "UPPER", "LENGTH", "SUBSTR", "COALESCE"}
+        syntax = {
+            "SELECT",
+            "FROM",
+            "WHERE",
+            "LIKE",
+            "AND",
+            "OR",
+            "NOT",
+            "IS",
+            "IN",
+            "AS",
+            "BY",
+            "GROUP",
+            "GROUP_BY",
+            "ORDER",
+            "ORDER_BY",
+            "EXISTS",
+            "LIMIT",
+            "OFFSET",
+            "HAVING",
+            "DISTINCT",
+            "WITH",
+            "UNION",
+            "ALL",
+            "JOIN",
+            "INNER",
+            "LEFT",
+            "RIGHT",
+            "OUTER",
+            "ON",
+            "DROP",
+            "TABLE",
+            "ASC",
+            "DESC",
+            "NULL",
+            "BETWEEN",
+            "CASE",
+            "WHEN",
+            "THEN",
+            "ELSE",
+            "END",
+            "TRUE",
+            "FALSE",
+            "SUM",
+            "COUNT",
+            "AVG",
+            "MAX",
+            "MIN",
+        } | {"GROUP BY", "ORDER BY"}
+        functions = {
+            "COUNT",
+            "SUM",
+            "AVG",
+            "MAX",
+            "MIN",
+            "LOWER",
+            "UPPER",
+            "LENGTH",
+            "SUBSTR",
+            "COALESCE",
+        }
         for index, token in enumerate(tokens):
             kind = token.token_type.name
             word = token.text
-            if kind in {"NUMBER", "PLACEHOLDER", "TRUE", "FALSE", "NULL"} or kind.endswith("STRING"):
+            if kind in {
+                "NUMBER",
+                "PLACEHOLDER",
+                "TRUE",
+                "FALSE",
+                "NULL",
+            } or kind.endswith("STRING"):
                 parts.append("?")
-            elif (kind == "VAR" and word.upper() in functions and index + 1 < len(tokens)
-                  and tokens[index + 1].token_type.name == "L_PAREN"):
+            elif (
+                kind == "VAR"
+                and word.upper() in functions
+                and index + 1 < len(tokens)
+                and tokens[index + 1].token_type.name == "L_PAREN"
+            ):
                 parts.append(word.upper())
             elif kind in {"IDENTIFIER", "VAR"}:
                 name = word.lower()
-                parts.append(name if name in known else names.setdefault(name, f"_id{len(names) + 1}"))
+                parts.append(
+                    name
+                    if name in known
+                    else names.setdefault(name, f"_id{len(names) + 1}")
+                )
             elif word.upper() in syntax or word in {
-                "(", ")", ".", ",", "=", "<", ">", "<=", ">=", "||", "!=", "<>", "+", "-", "*", "/", "%", ";",
+                "(",
+                ")",
+                ".",
+                ",",
+                "=",
+                "<",
+                ">",
+                "<=",
+                ">=",
+                "||",
+                "!=",
+                "<>",
+                "+",
+                "-",
+                "*",
+                "/",
+                "%",
+                ";",
             }:
                 parts.append(word.upper())
             else:
                 return UNPARSEABLE
         return " ".join(parts) or UNPARSEABLE
-    except Exception:
+    except Exception:  # noqa: BLE001 - any parser failure must fail closed, never leak SQL
         return UNPARSEABLE
 
 
