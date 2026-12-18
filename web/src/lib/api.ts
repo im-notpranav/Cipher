@@ -69,13 +69,51 @@ export interface Overview {
   integrity_ok: boolean
 }
 
+export type ReviewStatus = 'AUTO' | 'NEEDS_REVIEW' | 'CONFIRMED' | 'OVERRIDDEN'
+
+/** Evidence `detail` is a fixed server template, never a sampled value. */
+export interface Evidence { source: 'name' | 'type' | 'values' | 'checksum' | 'manual'; detail: string; weight: number }
+
 export interface ClassificationRecord {
   column: { table: string; column: string }
+  data_type: string
   labels: Label[]
   pii_type: string | null
   confidence: number
-  status: 'AUTO' | 'NEEDS_REVIEW' | 'CONFIRMED' | 'OVERRIDDEN'
+  status: ReviewStatus
+  evidence: Evidence[]
+  sample_size: number
+  match_rate: number
+  classifier_version: string
 }
+
+export interface Discovery { scanned_at: string | null; classifier_version: string | null; columns: ClassificationRecord[] }
+
+export const PII_TYPES = [
+  'PERSON_NAME', 'PHONE', 'EMAIL', 'ADDRESS', 'DOB', 'PAN', 'AADHAAR', 'PASSPORT', 'VOTER_ID',
+  'ACCOUNT_NUMBER', 'CARD_NUMBER', 'UPI_ID', 'BALANCE', 'AMOUNT', 'INCOME', 'CREDIT_SCORE',
+  'IFSC', 'GSTIN', 'CUSTOMER_REF', 'FREE_TEXT', 'OTHER_ID',
+] as const
+
+export interface MaskRule { action: MaskAction; show_first: number; show_last: number; mask_char: string; min_group: number }
+
+export interface RolePolicy {
+  role: string
+  display_name: string
+  version: number
+  permissions: Permission[]
+  allowed_tables: string[]
+  column_rules: Record<string, MaskRule>
+  pii_type_rules: Record<string, MaskRule>
+  sensitivity_rules: Partial<Record<Label, MaskRule>>
+  unlabelled_rule: MaskRule
+  unreviewed_rule: MaskRule
+  max_rows: number
+}
+
+export type PolicyDraft = Omit<RolePolicy, 'version'>
+
+export interface PolicyVersion { version: number; changed_at: string; changed_by: string }
 
 export interface AuditEvent {
   seq: number
@@ -148,8 +186,19 @@ export const api = {
     call<{ results: Record<string, MaskingResult | ApiError> }>('/compare', { method: 'POST', body: { sql, connection, roles } })
       .then(({ results }) => Object.fromEntries(Object.entries(results).map(([k, v]) => [k, 'rows' in v ? masked(v) : v]))),
   overview: () => call<Overview>('/overview'),
-  discovery: (connection: string) =>
-    call<{ scanned_at: string; columns: ClassificationRecord[] }>(`/discovery?connection=${encodeURIComponent(connection)}`),
+  discovery: (connection: string) => call<Discovery>(`/discovery?connection=${encodeURIComponent(connection)}`),
+  scan: (connection: string) => call<Discovery>('/discovery/scan', { method: 'POST', body: { connection } }),
+  review: (connection: string, table: string, column: string,
+    body: { labels: Label[]; pii_type: string | null; status: 'CONFIRMED' | 'OVERRIDDEN' }) =>
+    call<ClassificationRecord>(
+      `/discovery/${encodeURIComponent(table)}/${encodeURIComponent(column)}?connection=${encodeURIComponent(connection)}`,
+      { method: 'PATCH', body }),
+  policies: () => call<RolePolicy[]>('/policies'),
+  policyVersions: (role: string) => call<PolicyVersion[]>(`/policies/${encodeURIComponent(role)}/versions`),
+  savePolicy: (draft: PolicyDraft) => call<RolePolicy>(`/policies/${encodeURIComponent(draft.role)}`, { method: 'PUT', body: draft }),
+  previewPolicy: (policy: RolePolicy, columns: string[]) =>
+    call<{ columns: ResultColumn[]; rows: Cell[][] }>('/policies/preview', { method: 'POST', body: { policy, columns } })
+      .then((r) => ({ ...r, rows: r.rows.map((row) => row.map(cell)) })),
   audit: (limit = 20) => call<AuditEvent[]>(`/audit?limit=${limit}`),
   integrity: () => call<IntegrityReport>('/integrity'),
 }
@@ -174,6 +223,7 @@ export const REASON_TEXT: Record<string, string> = {
   HASH_COLUMN_MISUSE: 'Hashed and scrubbed columns may appear only as plain output columns, not in filters, joins, sorting or grouping.',
   AGGREGATE_REQUIRED: 'This column is available to your role only as SUM, AVG or COUNT over groups large enough to hide individuals.',
   PERMISSION: 'Your role does not have permission for this.',
+  INVALID_POLICY: 'The policy was rejected. Unreviewed columns must stay denied, and permissions are fixed per role.',
   AUDIT_UNAVAILABLE: 'The audit log could not be written, so no data was returned.',
   ENGINE_ERROR: 'The database could not run this query.',
   TIMEOUT: 'The query took too long and was stopped.',

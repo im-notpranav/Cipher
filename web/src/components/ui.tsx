@@ -3,6 +3,7 @@ import { motion } from 'motion/react'
 import type { Decision, Label, MaskAction } from '../lib/api'
 
 import { cx } from '../lib/cx'
+import { ACTION_TEXT } from '../lib/roles'
 
 export function Glass({ className, children, ...rest }: ComponentPropsWithoutRef<'section'>) {
   return (
@@ -79,9 +80,6 @@ const ACTION_STYLE: Record<MaskAction, string> = {
   DENY: 'text-denied ring-denied/30 bg-denied/8',
 }
 
-const ACTION_TEXT: Record<MaskAction, string> = {
-  FULL: 'Full', SCRUB: 'Scrub', PARTIAL: 'Partial', HASH: 'Hash', REDACT: 'Redact', AGGREGATE_ONLY: 'Totals only', DENY: 'Deny',
-}
 
 export function ActionTag({ action, detail }: { action: MaskAction; detail?: string }) {
   return (
@@ -175,6 +173,31 @@ export function ErrorNote({ code, text, action }: { code: string; text: string; 
       </div>
       {action}
     </div>
+  )
+}
+
+/** Shared look for inputs and selects on glass. */
+export const FIELD =
+  'rounded-lg bg-black/25 px-2.5 py-1.5 text-[13px] text-ink-1 ring-1 ring-white/10 ring-inset outline-none transition focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50'
+
+/** A pressed/unpressed chip, used for label and table toggles. */
+export function Toggle({ pressed, onChange, children, disabled, className }: {
+  pressed: boolean; onChange: (v: boolean) => void; children: ReactNode; disabled?: boolean; className?: string
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      disabled={disabled}
+      onClick={() => onChange(!pressed)}
+      className={cx(
+        'rounded-lg px-2.5 py-1 text-[12.5px] ring-1 ring-inset transition-colors disabled:opacity-50',
+        pressed ? 'bg-accent/12 text-ink-1 ring-accent/40' : 'text-ink-2 ring-white/10 hover:text-ink-1',
+        className,
+      )}
+    >
+      {children}
+    </button>
   )
 }
 

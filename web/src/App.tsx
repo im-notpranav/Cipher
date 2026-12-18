@@ -12,16 +12,18 @@ import { ENGINE_NAME, initials } from './lib/roles'
 import { useLoad, useSession } from './lib/session'
 import { Compare } from './screens/Compare'
 import { Console } from './screens/Console'
+import { Discovery } from './screens/Discovery'
 import { Overview } from './screens/Overview'
+import { Policies } from './screens/Policies'
 
 type Route = 'overview' | 'discovery' | 'console' | 'compare' | 'policies' | 'audit' | 'integrity'
 
 const NAV: { id: Route; label: string; icon: ComponentType<IconProps>; phase?: string }[] = [
   { id: 'overview', label: 'Overview', icon: SquaresFourIcon },
-  { id: 'discovery', label: 'Discovery', icon: MagnifyingGlassIcon, phase: 'The classification review queue is being wired to the API next.' },
+  { id: 'discovery', label: 'Discovery', icon: MagnifyingGlassIcon },
   { id: 'console', label: 'Console', icon: TerminalWindowIcon },
   { id: 'compare', label: 'Compare', icon: ColumnsIcon },
-  { id: 'policies', label: 'Policies', icon: ShieldCheckIcon, phase: 'The policy editor is being wired next. Every change is versioned and audited.' },
+  { id: 'policies', label: 'Policies', icon: ShieldCheckIcon },
   { id: 'audit', label: 'Audit', icon: ListChecksIcon, phase: 'The audit explorer and chain verification are being wired next.' },
   { id: 'integrity', label: 'Integrity', icon: FingerprintIcon, phase: 'The before and after fingerprint report is being wired next.' },
 ]
@@ -76,6 +78,8 @@ function Shell() {
             {route === 'overview' && <Overview connection={connection} />}
             {route === 'console' && <Console connection={connection} />}
             {route === 'compare' && <Compare connection={connection} />}
+            {route === 'discovery' && <Discovery connection={connection} />}
+            {route === 'policies' && <Policies connection={connection} />}
             {current.phase && (
               <Glass className="mt-2">
                 <EmptyState icon={<current.icon size={20} />} title={current.label} body={current.phase} />

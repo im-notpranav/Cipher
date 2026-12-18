@@ -1,4 +1,4 @@
-import type { ResultColumn, RoleId } from './api'
+import type { MaskAction, MaskRule, ResultColumn, RoleId } from './api'
 
 export const ROLE_NAME: Record<RoleId, string> = {
   support: 'Customer support',
@@ -41,6 +41,20 @@ export function explain(c: ResultColumn): string {
     case 'DENY': return `${what}: denied`
   }
 }
+
+export const ACTION_TEXT: Record<MaskAction, string> = {
+  FULL: 'Full', SCRUB: 'Scrub', PARTIAL: 'Partial', HASH: 'Hash', REDACT: 'Redact', AGGREGATE_ONLY: 'Totals only', DENY: 'Deny',
+}
+
+/** Short detail for a stored policy rule. */
+export function ruleDetail(r: MaskRule): string | undefined {
+  if (r.action === 'PARTIAL') return [r.show_first && `first ${r.show_first}`, r.show_last && `last ${r.show_last}`].filter(Boolean).join(', ')
+  if (r.action === 'AGGREGATE_ONLY') return `groups ≥ ${r.min_group}`
+  if (r.action === 'HASH') return 'keyed token'
+  return undefined
+}
+
+export const typeName = (t: string) => t.toLowerCase().replace(/_/g, ' ')
 
 /** Short matrix detail for an ActionTag. */
 export function detail(c: ResultColumn): string | undefined {

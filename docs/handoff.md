@@ -1,5 +1,28 @@
 # Cipher handoff to Claude Code · 2026-12-18
 
+## Phase 4: Discovery and Policies screens (Claude Code, 2026-12-18), for Codex
+
+Branch `claude/phase4-screens`. Both screens talk to the live API; only Login, Audit and Integrity
+(Codex's) still show a placeholder.
+
+- **Discovery** (`screens/Discovery.tsx`): counts, a review / sensitive / all filter, columns grouped
+  by table with labels, type, confidence and status, and a detail panel with evidence (server
+  templates only) and the review form. Unchanged labels save as `CONFIRMED`, changed ones as
+  `OVERRIDDEN`. The KYC officer is told reviews are tighten-only; the server's 403 `PERMISSION` is
+  shown in place. `RUN_SCAN` holders get Rescan (reviews survive a rescan).
+- **Policies** (`screens/Policies.tsx`): role × rule matrix (label, identifier type, column), an
+  editor per data role (label, type and column rules, allowed tables, row limit; unreviewed is
+  shown as fixed DENY), Save as v+1 through `PUT /api/policies/{role}`, version history, and a
+  debounced live preview through `POST /api/policies/preview`. The auditor gets a read-only view
+  with history and no preview.
+- **e2e:** checked by hand against a throwaway app DB: Meera confirms `customers.city` (queue 30→29,
+  audited `CLASSIFICATION_REVIEW`), edits support's phone rule to last 2 (preview updates, saved as
+  v2), Leela's release of a review column gets 403 `PERMISSION`, Farhan sees policies read-only,
+  Arjun is locked out of both screens. Worth covering in `web/e2e/`.
+- **Policy preview** still reads `bank-sqlite` classifications (`management.py:106`, the Low item
+  below). The screen sends the selected connection's column keys, so a PostgreSQL connection with
+  the same schema works; a different schema would get `UNKNOWN_COLUMN`.
+
 ## Temporary presentation guide on Login (Codex)
 
 In the local Vite development server, sign out and choose **Demo queries** or use
