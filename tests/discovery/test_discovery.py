@@ -124,3 +124,15 @@ def test_ambiguous_digits() -> None:
     (account,) = Classifier().classify(stub("acct", values))
     assert unknown.status == Status.NEEDS_REVIEW
     assert account.pii_type == P.ACCOUNT_NUMBER and account.status == Status.AUTO
+
+
+def test_structured_and_signed_text() -> None:
+    scrubber = TextScrubber()
+    text = '{"metadata":[{"father_name":"Example Person"}]}'
+    assert scrubber.scrub(text) == "[PRIVATE]"
+    assert scrubber.contains_identifier(text)
+    assert scrubber.scrub("Regards, example person") == "Regards, [NAME]"
+    assert (
+        scrubber.scrub("Caller: Example Person, phone 9999912345")
+        == "Caller: [NAME], phone [PHONE]"
+    )

@@ -203,4 +203,7 @@ Authenticated access denials before the gateway produce ACCESS_DENIED with a ser
 
 - POST /work/search accepts optional connection (default bank-sqlite). Cases and temporary grants remain bound to the SQLite customer source. Reports accept optional start and end dates for monthly activity.
 - POST /work/export accepts the same report parameters. Analysts receive UTF-8 CSV generated from a fresh, policy-checked report, with X-Cipher-Audit identifying the export event. No client-supplied rows are accepted.
-- GET /work includes alert thresholds. GET /integrity and POST /integrity/check include checked_at and per-connection row_counts for fresh reports.
+- GET /work includes alert thresholds. GET /integrity and POST /integrity/check include per-connection row_counts for fresh reports. The latest INTEGRITY_CHECK event supplies the time.
+
+- POST /policies/preview accepts an optional connection for selecting the scanned schema. POST /work/impact includes employee usernames per changed role for authorised administrators.
+- POST /work/evidence returns the current authorised timeline and logs an EXPORT event. It accepts no client-supplied events.

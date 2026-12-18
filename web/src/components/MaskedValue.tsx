@@ -11,7 +11,7 @@ import type { Cell, MaskAction } from '../lib/api'
 
 const GLYPHS = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&*'
 const MASK_CHAR = 'X'
-const SCRUB_TOKEN = /\[(PHONE|PAN|EMAIL|CARD|AADHAAR|UPI|ACCOUNT)\]/g
+const SCRUB_TOKEN = /\[(PHONE|PAN|EMAIL|CARD|AADHAAR|UPI|ACCOUNT|NAME|PRIVATE|SSN|GSTIN|PASSPORT|VOTER_ID)\]/g
 
 const formatAmount = (v: number) =>
   '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })

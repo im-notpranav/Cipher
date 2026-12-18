@@ -100,6 +100,7 @@ def check(
                     "id": name,
                     "engine": snapshot.engine,
                     "digest": snapshot.digest,
+                    "row_counts": {t.table: t.row_count for t in snapshot.tables},
                     "tables": [d.model_dump() for d in compare(before, snapshot)],
                 }
             )

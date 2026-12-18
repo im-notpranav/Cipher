@@ -64,7 +64,11 @@ export function ResultTable({
                       <MaskedValue
                         value={cell}
                         action={c.action}
-                        currency={c.labels.includes('FINANCIAL_CONFIDENTIAL') && typeof cell === 'number'}
+                        currency={
+                          !c.name.startsWith('Count') &&
+                          c.labels.includes('FINANCIAL_CONFIDENTIAL') &&
+                          typeof cell === 'number'
+                        }
                         animateKey={animateKey}
                         delay={Math.min(ci * 18 + ri * 6, 200)}
                       />
@@ -89,7 +93,7 @@ export function ResultTable({
 }
 
 const HINT: Record<string, string> = {
-  AGGREGATE_REQUIRED: `SELECT c.segment, COUNT(*) AS customers, SUM(a.balance) AS total
+  AGGREGATE_REQUIRED: `SELECT c.segment, COUNT(*) AS accounts, SUM(a.curr_bal) AS total
 FROM customers c JOIN accounts a ON a.customer_id = c.customer_id
 GROUP BY c.segment`,
 }

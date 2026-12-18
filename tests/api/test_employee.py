@@ -261,7 +261,9 @@ def test_impact(team: tuple[TestClient, TestClient]) -> None:
     assert c.post("/api/work/impact", json={"policy": draft}).status_code == 403
     changes = a.post("/api/work/impact", json={"policy": draft}).json()
     assert any(
-        x["column"] == "customers.mob_no" and x["after"]["action"] == "FULL"
+        x["column"] == "customers.mob_no"
+        and x["after"]["action"] == "FULL"
+        and "arjun" in x["employees"]
         for x in changes
     )
     draft.pop("version")
@@ -358,3 +360,46 @@ def test_early_access_decisions(
         c.post("/api/work/search", json={"text": DEMO, "task": "identity"}).status_code
         == 503
     )
+
+
+def test_reports_and_ranges(team: tuple[TestClient, TestClient]) -> None:
+    c, a = team
+    from cipher.api.tasks import _spreadsheet_cell
+
+    assert _spreadsheet_cell("  =1") == "'  =1"
+    assert c.post("/api/work/export", json={"task": "balances"}).status_code == 403
+    login(c, "farhan")
+    assert c.post("/api/work/search", json={"text": DEMO}).json()["task"] == "accounts"
+    login(c, "kavya")
+    span = {"task": "volume", "start": "2026-03-01", "end": "2026-03-31"}
+    r = c.post("/api/work/search", json=span)
+    assert r.status_code == 200 and [x[0] for x in r.json()["rows"]] == ["2026-03"]
+    assert (
+        c.post("/api/work/search", json={**span, "end": "2026-01-01"}).status_code
+        == 422
+    )
+    export = c.post("/api/work/export", json=span)
+    assert (
+        export.status_code == 200
+        and "month,records" in export.text
+        and "2026-03" in export.text
+    )
+    last = a.get("/api/audit?limit=1").json()[0]
+    assert last["action"] == "EXPORT" and last["seq"] == int(
+        export.headers["X-Cipher-Audit"]
+    )
+    assert c.post("/api/work/export", json={"rows": [["abc"]]}).status_code == 422
+
+
+def test_evidence(
+    team: tuple[TestClient, TestClient], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    c, a = team
+    monkeypatch.setenv("CIPHER_ALERT_DENIALS", "2")
+    monkeypatch.setenv("CIPHER_ALERT_QUERIES", "-2")
+    assert c.post("/api/work/evidence", json={}).status_code == 403
+    assert a.post("/api/work/evidence", json={"events": []}).status_code == 422
+    work = a.get("/api/work").json()
+    assert work["thresholds"] == {"denials": 2, "queries": 30, "requests": 3}
+    assert a.post("/api/work/evidence", json={}).json() == work["events"]
+    assert a.get("/api/work").json()["events"][0]["action"] == "EXPORT"

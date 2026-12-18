@@ -1,5 +1,6 @@
 """Session-scoped workspace, role administration and synthetic previews."""
 
+import os
 import sqlite3
 import time
 from typing import Any, Literal
@@ -70,6 +71,29 @@ def employee(request: Request, body: Employee) -> dict[str, bool]:
     return {"ok": True}
 
 
+def thresholds() -> dict[str, int]:
+    values = {"denials": 3, "requests": 3, "queries": 30}
+    for name in values:
+        raw = os.getenv("CIPHER_ALERT_" + name.upper(), "")
+        if raw.isascii() and raw.isdigit() and len(raw) <= 3 and 1 <= int(raw) <= 100:
+            values[name] = int(raw)
+    return values
+
+
+@router.post("/work/evidence")
+def evidence(request: Request, body: Input) -> list[dict[str, Any]]:
+    allow(request.state.actor.role in {"auditor", "security_admin"})
+    events = workspace(request)["events"]
+    with database(request.app.state.runtime.path, write=True) as db:
+        record(
+            request,
+            db,
+            AuditAction.EXPORT,
+            f"Timeline through event {events[0]['seq'] if events else 0}",
+        )
+    return events
+
+
 @router.get("/work")
 def workspace(request: Request) -> dict[str, Any]:
     rt = request.app.state.runtime
@@ -122,6 +146,7 @@ def workspace(request: Request) -> dict[str, Any]:
     )
     events = rt.audit.list(limit=100, actor_id=None if inspect else actor.user_id)
     return {
+        "thresholds": thresholds(),
         "sources": sources,
         "cases": cases,
         "grants": grants,

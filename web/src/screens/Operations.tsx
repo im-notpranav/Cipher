@@ -268,7 +268,7 @@ export function Cases({ work, refresh }: Props) {
     </div>
   )
 }
-export function Activity({ work, refresh }: Props) {
+export function Activity({ work, refresh, adminPage }: Props & { adminPage: boolean }) {
   const { me } = useSession()
   const [filter, set] = useState(''),
     [error, fail] = useState('')
@@ -284,6 +284,66 @@ export function Activity({ work, refresh }: Props) {
       fail(message(e))
     }
   }
+  if (adminPage && admin)
+    return (
+      <div className="work stack">
+        <section className="sheet">
+          <h2>Employee permissions</h2>
+          {error && <p role="alert">{error}</p>}
+          {work.employees.map((u) => (
+            <details key={u.username}>
+              <summary>
+                {u.display_name} · {u.suspended ? 'Suspended' : label(u.role)}
+              </summary>
+              {u.role !== 'security_admin' && (
+                <div className="line">
+                  <select
+                    aria-label={'Role for ' + u.display_name}
+                    value={u.role}
+                    onChange={(e) =>
+                      void manage(
+                        'assignment',
+                        { username: u.username, target: e.target.value },
+                        'Assign ' +
+                          label(e.target.value) +
+                          ' to ' +
+                          u.display_name +
+                          '? Current sessions and grants will end.',
+                      )
+                    }
+                  >
+                    {DATA_ROLES.map((r) => (
+                      <option value={r} key={r}>
+                        {ROLE_NAME[r]}
+                      </option>
+                    ))}
+                  </select>
+                  {(u.suspended ? ['restore'] : [u.technical ? 'remove' : 'grant', 'suspend']).map((a) => (
+                    <button
+                      key={a}
+                      onClick={() =>
+                        void manage(
+                          'employee',
+                          { username: u.username, action: a },
+                          label(a) +
+                            ' ' +
+                            (['grant', 'remove'].includes(a) ? 'SQL permission for ' : '') +
+                            u.display_name +
+                            '?',
+                        )
+                      }
+                    >
+                      {label(a)}
+                      {['grant', 'remove'].includes(a) ? ' SQL access' : ''}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </details>
+          ))}
+        </section>
+      </div>
+    )
   const events = work.events.filter((e) =>
     [e.actor, e.action, e.detail, e.decision, String(e.seq)]
       .join(' ')
@@ -293,11 +353,15 @@ export function Activity({ work, refresh }: Props) {
   const alerts = [...new Set(work.events.map((e) => e.actor))].flatMap((actor) => {
     const recent = work.events.filter((e) => e.actor === actor && Date.parse(e.at) > (work.now - 600) * 1000)
     return [
-      recent.filter((e) => e.decision === 'DENIED').length >= 3 ? 'Repeated denials' : null,
-      recent.filter((e) => e.detail?.startsWith('Access requested')).length >= 3
+      recent.filter((e) => e.decision === 'DENIED').length >= work.thresholds.denials
+        ? 'Repeated denials'
+        : null,
+      recent.filter((e) => e.action === 'ACCESS_REQUEST').length >= work.thresholds.requests
         ? 'Repeated access requests'
         : null,
-      recent.filter((e) => e.action === 'QUERY').length >= 30 ? 'High query volume' : null,
+      recent.filter((e) => e.action === 'QUERY').length >= work.thresholds.queries
+        ? 'High query volume'
+        : null,
     ]
       .filter(Boolean)
       .map((x) => actor + ' · ' + x)
@@ -305,7 +369,12 @@ export function Activity({ work, refresh }: Props) {
   return (
     <div className="work stack">
       <h1>Privacy timeline</h1>
-      <p>Latest 100 events · Alerts use a rolling ten-minute window within these events.</p>
+      <p>
+        Latest 100 events · Alerts use a rolling ten-minute window within these events. Limits ·{' '}
+        {work.thresholds.denials} denials, {work.thresholds.requests} requests or {work.thresholds.queries}{' '}
+        queries.
+      </p>
+      {error && <p role="alert">{error}</p>}
       <div className="duo">
         <section className="sheet">
           <h2>Investigate activity</h2>
@@ -322,7 +391,23 @@ export function Activity({ work, refresh }: Props) {
               value={filter}
               onChange={(e) => set(e.target.value)}
             />
-            <button onClick={() => download('cipher-evidence', events)}>Export evidence</button>
+            <button
+              onClick={async () => {
+                fail('')
+                try {
+                  const rows = await post<Workspace['events']>('evidence', {})
+                  download(
+                    'cipher-evidence',
+                    rows.filter((row) => events.some((e) => e.seq === row.seq)),
+                  )
+                  refresh()
+                } catch (e) {
+                  fail(message(e))
+                }
+              }}
+            >
+              Export evidence
+            </button>
           </div>
           {events.map((e) => (
             <details key={e.seq}>
@@ -385,63 +470,7 @@ export function Activity({ work, refresh }: Props) {
                 )}
                 <a href="#/discovery">Review classifications</a>
               </section>
-              <section className="sheet">
-                <h2>Employee permissions</h2>
-                {error && <p role="alert">{error}</p>}
-                {work.employees.map((u) => (
-                  <details key={u.username}>
-                    <summary>
-                      {u.display_name} · {u.suspended ? 'Suspended' : label(u.role)}
-                    </summary>
-                    {u.role !== 'security_admin' && (
-                      <div className="line">
-                        <select
-                          aria-label={'Role for ' + u.display_name}
-                          value={u.role}
-                          onChange={(e) =>
-                            void manage(
-                              'assignment',
-                              { username: u.username, target: e.target.value },
-                              'Assign ' +
-                                label(e.target.value) +
-                                ' to ' +
-                                u.display_name +
-                                '? Current sessions and grants will end.',
-                            )
-                          }
-                        >
-                          {DATA_ROLES.map((r) => (
-                            <option value={r} key={r}>
-                              {ROLE_NAME[r]}
-                            </option>
-                          ))}
-                        </select>
-                        {(u.suspended ? ['restore'] : [u.technical ? 'remove' : 'grant', 'suspend']).map(
-                          (a) => (
-                            <button
-                              key={a}
-                              onClick={() =>
-                                void manage(
-                                  'employee',
-                                  { username: u.username, action: a },
-                                  label(a) +
-                                    ' ' +
-                                    (['grant', 'remove'].includes(a) ? 'SQL permission for ' : '') +
-                                    u.display_name +
-                                    '?',
-                                )
-                              }
-                            >
-                              {label(a)}
-                              {['grant', 'remove'].includes(a) ? ' SQL access' : ''}
-                            </button>
-                          ),
-                        )}
-                      </div>
-                    )}
-                  </details>
-                ))}
-              </section>
+              <a href="#/employees">Employee permissions</a>
             </>
           )}
         </div>

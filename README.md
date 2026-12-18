@@ -61,9 +61,13 @@ npm run build --prefix web
 .\.venv\Scripts\python scripts/benchmark_workspace.py
 ```
 
+For full submission verification, build the official SQLite source first and run `python scripts/verify_submission.py --pack <official-zip>`. Docker, Node dependencies and Chrome are required. Results are saved under `docs/reports/submission.*`. Use `python scripts/benchmark_workspace.py --workers 4` for a concurrent local measurement.
+
 The browser check uses Chrome, the local Saffron source read-only and a disposable application database. The optional `CIPHER_LOCAL_INTENT=0` setting selects rules-only task matching. The default local classifier uses a small vocabulary and can select only approved tasks.
 
 See [API](docs/api.md), [employee rollout](docs/employee-roadmap.md), [web checks](web/README.md) and [PostgreSQL setup](docs/postgres.md).
+
+Keep audit checkpoints in a separate trusted location. With the server HMAC key set, use `python scripts/audit_checkpoint.py create <new-file>` and `python scripts/audit_checkpoint.py verify <file>`. Verification detects removal or alteration of events through the checkpoint. Protect the key and checkpoint independently of the application database.
 
 ## Demo users
 

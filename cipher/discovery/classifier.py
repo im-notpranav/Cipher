@@ -66,7 +66,9 @@ def _classify(
             Evidence(source="name", detail=f"Hint for {expected}", weight=weight)
         )
 
-    long_text = any(len(value) >= 20 for value in values)
+    long_text = any(
+        len(value) >= 20 or value.startswith(("{", "[")) for value in values
+    )
     for value in values:
         whole = False
         for kind, detector in DETECTORS.items():
@@ -95,7 +97,11 @@ def _classify(
     confidence = weight
     ambiguous = False
     reference = False
-    if rate(P.FREE_TEXT) >= 0.05:
+    if hits[P.FREE_TEXT] and any(value.startswith(("{", "[")) for value in values):
+        kind = P.FREE_TEXT
+        confidence = 0.7 + 0.25 * rate(kind)
+        ambiguous = rate(kind) < 0.05
+    elif rate(P.FREE_TEXT) >= 0.05:
         kind = P.FREE_TEXT
         confidence = 0.7 + 0.25 * rate(kind)
     elif rate(best) >= 0.5:

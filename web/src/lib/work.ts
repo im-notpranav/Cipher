@@ -33,6 +33,7 @@ export interface Workspace {
   now: number
   cases: Ticket[]
   grants: Grant[]
+  thresholds: { denials: number; requests: number; queries: number }
   events: Activity[]
   tasks: string[]
   model: string

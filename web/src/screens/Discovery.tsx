@@ -86,7 +86,11 @@ export function Discovery({ connection }: { connection?: Connection }) {
   const [scan, setScan] = useState<{ busy: boolean; error?: ApiFailure }>({ busy: false })
   const [notice, setNotice] = useState<string | null>(null)
 
-  const columns = useMemo(() => load.data?.columns ?? [], [load.data])
+  const columns = useMemo(() => {
+    const priority = (r: ClassificationRecord) =>
+      r.status === 'NEEDS_REVIEW' ? (r.labels.length ? 0 : 1) : 2
+    return [...(load.data?.columns ?? [])].sort((a, b) => priority(a) - priority(b))
+  }, [load.data])
   const counts = useMemo(
     () => ({
       review: columns.filter((c) => c.status === 'NEEDS_REVIEW').length,

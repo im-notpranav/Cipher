@@ -33,6 +33,7 @@ class Review(BaseModel):
 
 
 class Preview(BaseModel):
+    connection: str = "bank-sqlite"
     policy: RolePolicy
     columns: list[str] = Field(min_length=1, max_length=200)
 
@@ -174,7 +175,8 @@ def preview(request: Request, body: Preview) -> dict[str, Any]:
     rt = request.app.state.runtime
     columns, cells = [], []
     with database(rt.path) as db:
-        records = rt.records(db, "bank-sqlite")
+        rt.adapter(body.connection)
+        records = rt.records(db, body.connection)
     for key in body.columns:
         record = records.get(key.lower())
         if not record:
@@ -212,6 +214,15 @@ def impact(request: Request, body: Impact) -> list[dict[str, Any]]:
     with database(rt.path) as db:
         records = rt.records(db, body.connection)
         roles = policies(db)
+        employees = {
+            role: [
+                row[0]
+                for row in db.execute(
+                    "SELECT username FROM users WHERE role=? ORDER BY username", (role,)
+                )
+            ]
+            for role in roles
+        }
     changes = []
     for role, before in roles.items():
         if not before.can(P.QUERY_DATA) or (body.policy and role != body.policy.role):
@@ -234,6 +245,12 @@ def impact(request: Request, body: Impact) -> list[dict[str, Any]]:
             )
             if first != last:
                 changes.append(
-                    {"role": role, "column": key, "before": first, "after": last}
+                    {
+                        "role": role,
+                        "column": key,
+                        "before": first,
+                        "after": last,
+                        "employees": employees[role],
+                    }
                 )
     return changes

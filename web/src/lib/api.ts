@@ -172,6 +172,8 @@ export interface PolicyVersion {
 export interface AuditEvent {
   seq: number
   at: string
+  policy_version?: number | null
+  query_fingerprint?: string | null
   actor_id: string
   role: string
   action: string
@@ -186,7 +188,13 @@ export interface AuditEvent {
 
 export interface IntegrityReport {
   baseline_at: string | null
-  connections: { id: string; engine: Engine; digest: string; tables: { table: string; kind: string }[] }[]
+  connections: {
+    id: string
+    engine: Engine
+    digest: string
+    row_counts?: Record<string, number>
+    tables: { table: string; kind: string }[]
+  }[]
   cross_engine_match: boolean
 }
 
@@ -247,6 +255,19 @@ export async function call<T>(
 const masked = (r: MaskingResult): MaskingResult => ({ ...r, rows: r.rows.map((row) => row.map(cell)) })
 
 export const api = {
+  exportReport: async (body: unknown) => {
+    const response = await fetch('/api/work/export', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-Cipher-CSRF': decodeURIComponent(csrf()) },
+      body: JSON.stringify(body),
+    })
+    if (!response.ok) throw new ApiFailure(response.status, await response.json())
+    const seq = response.headers.get('X-Cipher-Audit')
+    if (!seq || !response.headers.get('Content-Type')?.startsWith('text/csv'))
+      throw new Error('No export receipt')
+    return { seq, file: await response.blob() }
+  },
   me: () => call<Me>('/auth/me'),
   login: (username: string, password: string, code = '') =>
     call<Me>('/auth/login', { method: 'POST', body: { username, password, code } }),
@@ -280,10 +301,10 @@ export const api = {
   policyVersions: (role: string) => call<PolicyVersion[]>(`/policies/${encodeURIComponent(role)}/versions`),
   savePolicy: (draft: PolicyDraft, version: number) =>
     call<RolePolicy>(`/policies/${encodeURIComponent(draft.role)}`, { method: 'PUT', body: draft, version }),
-  previewPolicy: (policy: RolePolicy, columns: string[]) =>
+  previewPolicy: (policy: RolePolicy, columns: string[], connection?: string) =>
     call<{ columns: ResultColumn[]; rows: Cell[][] }>('/policies/preview', {
       method: 'POST',
-      body: { policy, columns },
+      body: { policy, columns, connection },
     }).then((r) => ({ ...r, rows: r.rows.map((row) => row.map(cell)) })),
   audit: (limit = 20, decision?: Decision, beforeSeq?: number) =>
     call<AuditEvent[]>(
@@ -308,9 +329,11 @@ export const isError = (v: MaskingResult | ApiError): v is ApiError => 'reason_c
 
 /** Fixed, plain-language text per deny reason. Never derived from anything the server echoes. */
 export const REASON_TEXT: Record<string, string> = {
+  ONE_REFERENCE: 'Search for one reference at a time.',
+  INVALID_RANGE: 'Choose an end date on or after the start date.',
   SOURCE_PAUSED: 'A security administrator has paused this source.',
   VERSION_CONFLICT: 'Another administrator changed this role. Reload before editing.',
-  REFERENCE_REQUIRED: 'Enter one customer ID or ticket number.',
+  REFERENCE_REQUIRED: 'Use CIF- or TKT- followed by eight letters or digits.',
   TRANSACTION_REFERENCE_REQUIRED: 'Enter the 16-digit transaction reference.',
   CHOOSE_TASK: 'Choose a task below or try a different question.',
   REQUEST_EXISTS: 'This case already has a pending or active request.',

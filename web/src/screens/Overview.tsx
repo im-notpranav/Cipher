@@ -131,13 +131,22 @@ function Locked({ children }: { children: ReactNode }) {
 
 function Integrity({ ok, chainOk, detailed }: { ok: boolean; chainOk: boolean; detailed: boolean }) {
   const report = useLoad('integrity', api.integrity, detailed)
-  const Icon = ok ? CheckCircleIcon : WarningCircleIcon
+  const ready = !!report.data?.baseline_at
+  const Icon = ok && ready ? CheckCircleIcon : WarningCircleIcon
   return (
     <div className="px-5 py-5">
       <div className="flex items-center gap-3">
         <Icon size={28} weight="fill" className={ok ? 'text-allowed' : 'text-denied'} />
         <p className="font-display text-[26px] leading-tight text-ink-1">
-          {ok ? 'Unchanged since baseline' : 'Differs from baseline'}
+          {report.error
+            ? 'Check failed'
+            : report.loading
+              ? 'Checking integrity…'
+              : !ready
+                ? 'Baseline required'
+                : ok
+                  ? 'Unchanged since baseline'
+                  : 'Differences detected'}
         </p>
       </div>
       {report.data && (
@@ -175,8 +184,9 @@ function Coverage({ connection }: { connection: string }) {
   return (
     <ul className="px-5 py-2">
       {[...tables].map(([table, cols]) => {
-        const pii = cols.filter((c) => c.labels.includes('PII_HIGH')).length
-        const fin = cols.filter(
+        const reviewed = cols.filter((c) => c.status !== 'NEEDS_REVIEW')
+        const pii = reviewed.filter((c) => c.labels.includes('PII_HIGH')).length
+        const fin = reviewed.filter(
           (c) => c.labels.includes('FINANCIAL_CONFIDENTIAL') && !c.labels.includes('PII_HIGH'),
         ).length
         const review = cols.filter((c) => c.status === 'NEEDS_REVIEW').length
@@ -195,7 +205,7 @@ function Coverage({ connection }: { connection: string }) {
               <Seg n={clean} total={cols.length} cls="bg-fg/10" />
             </span>
             <span className="w-14 text-right font-mono text-[12px] text-ink-3 tabular">
-              {pii + fin}/{cols.length}
+              {cols.filter((c) => c.labels.length).length}/{cols.length}
             </span>
           </li>
         )
@@ -205,6 +215,17 @@ function Coverage({ connection }: { connection: string }) {
 }
 
 const ACTION_TEXT: Record<string, string> = {
+  ACCESS_DENIED: 'Access denied',
+  CASE_OPEN: 'Case opened',
+  CASE_UPDATE: 'Case updated',
+  ACCESS_REQUEST: 'Access requested',
+  ACCESS_APPROVE: 'Access approved',
+  ACCESS_REJECT: 'Access rejected',
+  ACCESS_REVOKE: 'Access revoked',
+  ACCESS_USE: 'Temporary access used',
+  EXPORT: 'Export',
+  EMPLOYEE_CHANGE: 'Employee permissions',
+  SOURCE_CHANGE: 'Source status',
   QUERY: 'Query',
   COMPARE: 'Role comparison',
   LOGIN: 'Signed in',

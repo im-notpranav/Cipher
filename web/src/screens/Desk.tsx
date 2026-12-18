@@ -1,53 +1,59 @@
-import { useState, type FormEvent } from 'react'
+import { useState, useRef, type FormEvent } from 'react'
 import { MagnifyingGlassIcon, ShieldCheckIcon } from '@phosphor-icons/react'
 import { useSession } from '../lib/session'
-import { post, label, titles, message, download, type Workspace, type SearchResult } from '../lib/work'
+import { post, label, titles, message, type Workspace, type SearchResult } from '../lib/work'
 import { ResultTable } from '../components/Results'
 import { explain } from '../lib/roles'
-import { type ResultColumn } from '../lib/api'
+import { api, type ResultColumn } from '../lib/api'
 
-function Trace({ result: r }: { result: SearchResult }) {
+function Trace({ result: r, expanded }: { result: SearchResult; expanded: boolean }) {
   const [index, setIndex] = useState(0)
   const column = r.columns[index] ?? r.columns[0]
   return (
     <aside className="sheet">
-      <h2>How masking worked</h2>
-      <ol className="trace">
-        {[
-          ['Verified your role', 'Your session identifies you as ' + label(r.role) + '.'],
-          [
-            'Checked the rules',
-            'Applied policy version ' + r.policy_version + ' to ' + r.columns.length + ' fields.',
-          ],
-          [
-            'Protected the result',
-            r.columns.filter((c) => c.action !== 'FULL').length +
-              ' fields have restrictions. ' +
-              (r.suppressed_groups ? r.suppressed_groups + ' small groups were suppressed.' : ''),
-          ],
-          ['Recorded access', 'Audit event #' + r.audit_seq + ' · ' + r.audit_hash],
-        ].map(([title, body], i) => (
-          <li key={title}>
-            <span>{i + 1}</span>
-            <div>
-              <b>{title}</b>
-              <p>{body}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-      <details>
-        <summary>Inspect a field</summary>
-        <select aria-label="Inspect a field" value={index} onChange={(e) => setIndex(Number(e.target.value))}>
-          {r.columns.map((c, i) => (
-            <option key={c.name} value={i}>
-              {label(c.name)}
-            </option>
+      <details open={expanded}>
+        <summary>How masking worked</summary>
+        <ol className="trace">
+          {[
+            ['Verified your role', 'Your session identifies you as ' + label(r.role) + '.'],
+            [
+              'Checked the rules',
+              'Applied policy version ' + r.policy_version + ' to ' + r.columns.length + ' fields.',
+            ],
+            [
+              'Protected the result',
+              r.columns.filter((c) => c.action !== 'FULL').length +
+                ' fields have restrictions. ' +
+                (r.suppressed_groups ? r.suppressed_groups + ' small groups were suppressed.' : ''),
+            ],
+            ['Recorded access', 'Audit event #' + r.audit_seq + ' · ' + r.audit_hash],
+          ].map(([title, body], i) => (
+            <li key={title}>
+              <span>{i + 1}</span>
+              <div>
+                <b>{title}</b>
+                <p>{body}</p>
+              </div>
+            </li>
           ))}
-        </select>
-        <p>{explain(column)}</p>
+        </ol>
+        <details>
+          <summary>Inspect a field</summary>
+          <select
+            aria-label="Inspect a field"
+            value={index}
+            onChange={(e) => setIndex(Number(e.target.value))}
+          >
+            {r.columns.map((c, i) => (
+              <option key={c.name} value={i}>
+                {label(c.name)}
+              </option>
+            ))}
+          </select>
+          <p>{explain(column)}</p>
+        </details>
+        <a href="#/learn">Try a fictional example</a>
       </details>
-      <a href="#/learn">Try a fictional example</a>
     </aside>
   )
 }
@@ -61,14 +67,15 @@ const rule = (c: ResultColumn) =>
       : c.action === 'REDACT'
         ? 'Restricted by policy'
         : label(c.action.toLowerCase())
-function Chart({ r }: { r: SearchResult }) {
+const amount = (n: number) => n.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })
+function Chart({ r, money }: { r: SearchResult; money: boolean }) {
   const [filter, setFilter] = useState('')
   const peak = Math.max(...r.rows.map((row) => Number(row.at(-1))), 1)
   return (
     <div className="stack">
       <input
         aria-label="Filter report"
-        placeholder="Filter displayed groups"
+        placeholder="Filter chart only"
         value={filter}
         onChange={(e) => setFilter(e.target.value)}
       />
@@ -77,14 +84,24 @@ function Chart({ r }: { r: SearchResult }) {
         .map((row, i) => (
           <div key={i} className="bar">
             <b>{row[0]}</b>
-            <progress value={Number(row.at(-1))} max={peak} />
-            <span>{Number(row.at(-1)).toLocaleString()}</span>
+            <span className="track">
+              <span style={{ width: Math.max(0, (100 * Number(row.at(-1))) / peak) + '%' }} />
+            </span>
+            <span>{money ? amount(Number(row.at(-1))) : Number(row.at(-1)).toLocaleString('en-IN')}</span>
           </div>
         ))}
     </div>
   )
 }
-export function Desk({ work, refresh }: { work: Workspace; refresh: () => void }) {
+export function Desk({
+  work,
+  refresh,
+  connection,
+}: {
+  work: Workspace
+  refresh: () => void
+  connection: string
+}) {
   const { me, expire } = useSession()
   const role = me!.role,
     analyst = role === 'analyst',
@@ -92,23 +109,51 @@ export function Desk({ work, refresh }: { work: Workspace; refresh: () => void }
   const [task, pick] = useState('auto'),
     [text, setText] = useState(''),
     [metric, setMetric] = useState('SUM'),
-    [year, setYear] = useState('')
+    [from, setFrom] = useState(''),
+    [until, setUntil] = useState('')
+  const revision = useRef(0)
+  const [count, setCount] = useState(0)
+  const [receipt, setReceipt] = useState('')
+  const fixed = ['segments', 'balances', 'loans', 'volume', 'reviews', 'duplicates'].includes(task)
+  const payload = {
+    text: fixed ? '' : text,
+    task,
+    metric,
+    connection,
+    start: (task === 'volume' && from) || null,
+    end: (task === 'volume' && until) || null,
+  }
+  const reset = () => {
+    revision.current++
+    setResult(undefined)
+    fail('')
+    setReceipt('')
+    choose(kyc ? 'KYC review' : '')
+  }
+  function change(k: string) {
+    reset()
+    pick(k)
+    setText(text.match(/\b(?:CIF|TKT)-[A-Z0-9]{8}\b/i)?.[0] ?? '')
+  }
   const [r, setResult] = useState<SearchResult>(),
     [error, fail] = useState(''),
     [busy, setBusy] = useState(false)
-  const [category, choose] = useState(kyc ? 'KYC review' : 'Failed payment')
+  const [category, choose] = useState(kyc ? 'KYC review' : '')
   async function run(e: FormEvent) {
     e.preventDefault()
     if (busy) return
+    reset()
+    const ticket = revision.current
     setBusy(true)
-    fail('')
-    setResult(undefined)
     try {
-      setResult(await post<SearchResult>('search', { text, task, metric, year: year ? Number(year) : null }))
+      const result = await post<SearchResult>('search', payload)
+      if (ticket !== revision.current) return
+      setResult(result)
+      setCount((n) => n + 1)
       refresh()
     } catch (e) {
       if ((e as { status?: number }).status === 401) expire()
-      else fail(message(e))
+      else if (ticket === revision.current) fail(message(e))
     } finally {
       setBusy(false)
     }
@@ -127,6 +172,32 @@ export function Desk({ work, refresh }: { work: Workspace; refresh: () => void }
       setBusy(false)
     }
   }
+  async function saveReport() {
+    setBusy(true)
+    const ticket = revision.current
+    try {
+      const { file, seq } = await api.exportReport(payload)
+      if (ticket !== revision.current) return
+      const url = URL.createObjectURL(file)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'cipher-report-' + seq + '.csv'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      setReceipt('Export recorded · Audit #' + seq)
+      refresh()
+    } catch (e) {
+      if (ticket === revision.current) fail(message(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const money = metric !== 'COUNT' && r?.task !== 'volume'
+  const measure =
+    (metric === 'COUNT' ? 'Count' : metric === 'AVG' ? 'Average' : 'Total') +
+    (r?.task === 'loans' ? ' requested' : ' balance') +
+    (money ? ' (₹)' : '')
+  const columnName = (key: string) => (key === 'measure' ? measure : label(key))
   const single = r?.rows.length === 1
   const title = analyst
     ? 'Build a report'
@@ -144,71 +215,116 @@ export function Desk({ work, refresh }: { work: Workspace; refresh: () => void }
             ? 'Explore approved totals and monthly activity. Small groups stay hidden.'
             : kyc
               ? 'Check a customer ID, find matching records or open the review queue.'
-              : 'Enter a customer ID, ticket number or transaction reference. You can also ask a question.'}
+              : role === 'auditor'
+                ? 'Inspect an account by customer ID, enter a 16-digit transaction ID or run a totals report.'
+                : 'Enter a customer ID, ticket number or transaction reference. You can also ask a question.'}
         </p>
       </div>
       <form className="stack" onSubmit={run}>
+        <select
+          aria-label="Choose task"
+          className="md:hidden"
+          value={task}
+          onChange={(e) => change(e.target.value)}
+        >
+          {['auto', ...work.tasks].map((k) => (
+            <option key={k} value={k}>
+              {titles[k]}
+            </option>
+          ))}
+        </select>
         <div className="search">
-          <MagnifyingGlassIcon size={23} />
-          <input
-            aria-label="Search Saffron Bank"
-            maxLength={250}
-            placeholder={
-              analyst
-                ? 'Show balances by segment'
-                : task === 'transactions'
-                  ? '16-digit transaction reference'
-                  : 'Show contact details for a customer ID'
-            }
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
+          {fixed ? (
+            <strong className="flex-1">{titles[task]}</strong>
+          ) : (
+            <>
+              <MagnifyingGlassIcon size={23} />
+              <input
+                aria-label="Search Saffron Bank"
+                maxLength={250}
+                placeholder={
+                  analyst
+                    ? 'Show balances by segment'
+                    : task === 'transactions'
+                      ? '16-digit transaction reference'
+                      : role === 'auditor'
+                        ? 'Customer ID or transaction ID'
+                        : kyc
+                          ? 'Enter a customer ID'
+                          : 'Customer ID, ticket or question'
+                }
+                value={text}
+                onChange={(e) => {
+                  reset()
+                  setText(e.target.value)
+                }}
+              />
+            </>
+          )}
           <button className="primary" disabled={busy}>
             {busy ? 'Checking…' : analyst ? 'Run report' : 'Search'}
           </button>
         </div>
-        <div className="line">
+        {!fixed && !analyst && (
+          <small>
+            {task === 'transactions'
+              ? 'Enter 16 digits.'
+              : 'IDs start with CIF- or TKT- followed by eight letters or digits.'}
+          </small>
+        )}
+        <div className="line desktop-tasks">
           {['auto', ...work.tasks].map((k) => (
-            <button
-              type="button"
-              key={k}
-              aria-pressed={task === k}
-              onClick={() => {
-                pick(k)
-                setResult(undefined)
-                fail('')
-                setYear('')
-              }}
-            >
+            <button type="button" key={k} aria-pressed={task === k} onClick={() => change(k)}>
               {titles[k]}
             </button>
           ))}
         </div>
-        {analyst && (
+        {(analyst || task === 'volume') && (
           <div className="line">
             {task !== 'volume' ? (
               <label>
                 Measure{' '}
-                <select value={metric} onChange={(e) => setMetric(e.target.value)}>
+                <select
+                  value={metric}
+                  onChange={(e) => {
+                    reset()
+                    setMetric(e.target.value)
+                  }}
+                >
                   <option value="SUM">Total</option>
                   <option value="AVG">Average</option>
                   <option value="COUNT">Count</option>
                 </select>
               </label>
             ) : (
-              <label>
-                Year{' '}
-                <input
-                  type="number"
-                  placeholder="All years"
-                  min={1990}
-                  max={2100}
-                  value={year}
-                  onChange={(e) => setYear(e.target.value)}
-                />
-              </label>
+              <>
+                <label>
+                  From{' '}
+                  <input
+                    type="date"
+                    value={from}
+                    max={until || undefined}
+                    onChange={(e) => {
+                      reset()
+                      setFrom(e.target.value)
+                    }}
+                  />
+                </label>
+                <label>
+                  Through{' '}
+                  <input
+                    type="date"
+                    value={until}
+                    min={from || undefined}
+                    onChange={(e) => {
+                      reset()
+                      setUntil(e.target.value)
+                    }}
+                  />
+                </label>
+                <small>Monthly transaction counts · up to 24 months</small>
+              </>
             )}
-            <span>Monthly activity counts transactions.</span>
           </div>
         )}
       </form>
@@ -222,7 +338,9 @@ export function Desk({ work, refresh }: { work: Workspace; refresh: () => void }
                 ? 'Choose a measure and select a report above.'
                 : kyc
                   ? 'Select Review queue and search to find the next scheduled check.'
-                  : 'Choose a task above or try a question with a reference.'}
+                  : role === 'auditor'
+                    ? 'Choose Account totals, then Search. No customer reference is needed.'
+                    : 'Choose a task above or try a question with a reference.'}
             </p>
             {import.meta.env.DEV && me?.demo && !analyst && role !== 'auditor' && (
               <button
@@ -268,16 +386,36 @@ export function Desk({ work, refresh }: { work: Workspace; refresh: () => void }
             ) : single ? (
               r.columns.map((c, i) => (
                 <div className="pair" key={c.name}>
-                  <span>{label(c.name)}</span>
-                  <strong>{c.action === 'REDACT' ? 'Hidden' : String(r.rows[0][i] ?? 'Unavailable')}</strong>
-                  <small>{rule(c)}</small>
+                  <span>{columnName(c.name)}</span>
+                  <strong>
+                    {c.action === 'REDACT'
+                      ? 'Hidden'
+                      : typeof r.rows[0][i] === 'number'
+                        ? (c.name === 'measure' && money) || ['amount_inr', 'curr_bal'].includes(c.name)
+                          ? amount(Number(r.rows[0][i]))
+                          : Number(r.rows[0][i]).toLocaleString('en-IN')
+                        : String(r.rows[0][i] ?? 'Unavailable')}
+                  </strong>
+                  {c.action === 'FULL' ? (
+                    <small>Visible</small>
+                  ) : (
+                    <details>
+                      <summary>{rule(c)}</summary>
+                      <p>{explain(c)}</p>
+                      {role === 'support' &&
+                        ['mob_no', 'emailid'].includes(c.name) &&
+                        connection === 'bank-sqlite' && (
+                          <small>Open a case below to request temporary access.</small>
+                        )}
+                    </details>
+                  )}
                 </div>
               ))
             ) : (
               <>
-                {analyst && <Chart r={r} />}
+                {analyst && <Chart r={r} money={money} />}
                 <ResultTable
-                  result={{ ...r, columns: r.columns.map((c) => ({ ...c, name: label(c.name) })) }}
+                  result={{ ...r, columns: r.columns.map((c) => ({ ...c, name: columnName(c.name) })) }}
                 />
                 {kyc && r.task === 'reviews' && (
                   <div className="stack">
@@ -310,39 +448,47 @@ export function Desk({ work, refresh }: { work: Workspace; refresh: () => void }
                   : 'Multiple records found. Compare review dates.'}
               </p>
             )}
-            {analyst && (
-              <button
-                onClick={() =>
-                  download('cipher-report', {
-                    columns: r.columns.map((c) => c.name),
-                    rows: r.rows,
-                    audit: r.audit_seq,
-                    policy: r.policy_version,
-                  })
-                }
-              >
-                Download protected report
-              </button>
+            {analyst && r.rows.length > 0 && (
+              <>
+                <button onClick={() => void saveReport()} disabled={busy}>
+                  Download full report as CSV
+                </button>
+                <small role="status">
+                  {receipt ||
+                    'Runs the report again under the current policy. Chart filters apply only to the chart.'}
+                </small>
+              </>
             )}
-            {customer && (role === 'support' || kyc) && (single || r.task === 'identity') && (
-              <div className="stack">
-                <h3>{kyc ? 'Record a verification' : 'Need to investigate or request access?'}</h3>
-                <div className="line">
-                  {!kyc && (
-                    <select aria-label="Case type" value={category} onChange={(e) => choose(e.target.value)}>
-                      {['Failed payment', 'Card issue', 'Dispute', 'Complaint', 'Identity check'].map((v) => (
-                        <option key={v}>{v}</option>
-                      ))}
-                    </select>
-                  )}
-                  <button disabled={busy} onClick={start}>
-                    Open case
-                  </button>
+            {connection === 'bank-sqlite' &&
+              customer &&
+              (role === 'support' || kyc) &&
+              (single || r.task === 'identity') && (
+                <div className="stack">
+                  <h3>{kyc ? 'Record a verification' : 'Need to investigate or request access?'}</h3>
+                  <div className="line">
+                    {!kyc && (
+                      <select
+                        aria-label="Case type"
+                        value={category}
+                        onChange={(e) => choose(e.target.value)}
+                      >
+                        <option value="">Select case type</option>
+                        {['Failed payment', 'Card issue', 'Dispute', 'Complaint', 'Identity check'].map(
+                          (v) => (
+                            <option key={v}>{v}</option>
+                          ),
+                        )}
+                      </select>
+                    )}
+                    <small>Case for {customer}</small>
+                    <button disabled={busy || !category} onClick={start}>
+                      Open case
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
           </section>
-          <Trace key={r.query_id} result={r} />
+          <Trace key={r.query_id} result={r} expanded={count === 1} />
         </div>
       )}
     </div>

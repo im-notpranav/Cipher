@@ -3,11 +3,13 @@
 import hashlib
 import os
 import secrets
+from datetime import date
 from pathlib import Path
 
 import pytest
 
 from cipher.api import Runtime, integrity
+from cipher.api.tasks import Search, statement
 from cipher.contracts import Principal, QueryDenied
 from tests.postgres.live import ROOT, instance
 
@@ -54,6 +56,19 @@ def test_saffron_both_engines(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
             )
         assert scans[0] == scans[1]
         for role, sql in [
+            (
+                "analyst",
+                statement(
+                    "volume",
+                    "",
+                    Search(
+                        task="volume",
+                        text="",
+                        start=date(2020, 1, 1),
+                        end=date(2030, 1, 1),
+                    ),
+                ),
+            ),
             (
                 "support",
                 "SELECT cust_nm, mob_no, emailid FROM customers ORDER BY customer_id LIMIT 10",

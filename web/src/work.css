@@ -158,10 +158,46 @@ dialog.sheet:not([open]) {
   border-left: 1px dashed var(--color-accent);
   content: '';
 }
-.bar progress {
-  flex: 1;
-  accent-color: var(--color-accent);
-  min-width: 50px;
+.bar {
+  display: grid;
+  grid-template-columns: minmax(5em, 1fr) minmax(30px, 2fr) minmax(10em, 1.5fr);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.bar > span:last-child {
+  text-align: right;
+}
+.track {
+  height: 9px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--hairline);
+}
+.track span {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+}
+@media (max-width: 767px) {
+  .work .desktop-tasks {
+    display: none;
+  }
+  .work .bar {
+    grid-template-columns: 1fr auto;
+    gap: 5px;
+  }
+  .track {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .work .search {
+    position: sticky;
+    top: 4px;
+    z-index: 5;
+  }
+  html {
+    scroll-padding-bottom: 6rem;
+  }
 }
 .work :is(input, select, summary, button, a):focus-visible {
   outline: 2px solid var(--color-accent);

@@ -87,3 +87,23 @@ def test_no_values_in_records(records) -> None:
     dumped = "".join(r.model_dump_json() for r in records.values())
     for fragment in ("@saffronupi", "+91", "0000K", "555-01"):
         assert fragment not in dumped
+
+
+def test_scrub_official_signatures() -> None:
+    import sqlite3
+    from contextlib import closing
+
+    from cipher.discovery import TextScrubber
+
+    scrubber = TextScrubber()
+    with closing(sqlite3.connect(DB.as_uri() + "?mode=ro", uri=True)) as db:
+        db.execute("PRAGMA query_only=ON")
+        found = sum(
+            name.casefold() in scrubber.scrub(text).casefold()
+            for message, notes, name in db.execute(
+                "SELECT ticket_text,notes,cust_nm FROM support_tickets JOIN customers USING(customer_id)"
+            )
+            for text in (message, notes)
+            if text
+        )
+    assert found == 0

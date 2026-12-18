@@ -16,15 +16,17 @@ import {
   SqlEditor,
 } from '../components/ui'
 import { api, isError, reasonText, type Connection, type MaskingResult, type RoleId } from '../lib/api'
+import { label } from '../lib/work'
 import { cx } from '../lib/cx'
 import { DATA_ROLES, detail, ENGINE_NAME, ROLE_NAME } from '../lib/roles'
 import { useLoad, useSession } from '../lib/session'
 
-const DEFAULT_SQL = `SELECT c.cust_nm, c.mob_no, k.pan_no, a.curr_bal
+const DEFAULT_SQL = `SELECT cust_nm, mob_no, emailid FROM customers ORDER BY customer_id LIMIT 3`
+const BALANCE_SQL = `SELECT c.cust_nm, c.mob_no, k.pan_no, a.curr_bal
 FROM customers c
 JOIN kyc_records k ON k.customer_id = c.customer_id
 JOIN accounts a ON a.customer_id = c.customer_id
-LIMIT 6`
+ORDER BY c.customer_id LIMIT 6`
 
 export function Compare({ connection }: { connection?: Connection }) {
   const { can, me, signOut } = useSession()
@@ -76,6 +78,75 @@ export function Compare({ connection }: { connection?: Connection }) {
         aside={<SourceTag text="Synthetic example rows" synthetic />}
       />
 
+      <div className="work mb-5 line">
+        {[
+          [DEFAULT_SQL, 'Contact details'],
+          [BALANCE_SQL, 'Include balance'],
+        ].map(([query, caption]) => (
+          <button
+            key={caption}
+            disabled={busy || !connection}
+            aria-pressed={request.sql === query}
+            onClick={() => {
+              setSql(query)
+              run(query)
+            }}
+          >
+            {caption}
+          </button>
+        ))}
+        <small>First returned row per role · Select a card for the full result</small>
+      </div>
+      {results && (
+        <div aria-label="Role outcomes" className="work mb-6 grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {DATA_ROLES.map((id) => {
+            const out = results[id]
+            return (
+              <button
+                key={id}
+                className="flex min-w-0 flex-col gap-3 text-left"
+                aria-pressed={id === role}
+                onClick={() => setRole(id)}
+              >
+                <b>{ROLE_NAME[id]}</b>
+                {!out ? (
+                  'Unavailable'
+                ) : isError(out) ? (
+                  <>
+                    <span className="text-denied">Denied</span>
+                    <small>
+                      {out.reason_code === 'AGGREGATE_REQUIRED'
+                        ? 'Individual balances are restricted. Use totals by segment.'
+                        : reasonText(out)}
+                    </small>
+                  </>
+                ) : !out.rows.length ? (
+                  <small>No matching rows</small>
+                ) : (
+                  out.columns.slice(0, 5).map((col, i) => (
+                    <span className="block w-full break-words" key={i}>
+                      <small>
+                        {label(col.name)} · {detail(col) || label(col.action.toLowerCase())}
+                      </small>
+                      <span className="font-mono text-[13px] break-all">
+                        {col.action === 'REDACT'
+                          ? 'Hidden'
+                          : col.name === 'curr_bal' && typeof out.rows[0][i] === 'number'
+                            ? Number(out.rows[0][i]).toLocaleString('en-IN', {
+                                style: 'currency',
+                                currency: 'INR',
+                              })
+                            : String(out.rows[0][i] ?? 'Unavailable')}
+                      </span>
+                    </span>
+                  ))
+                )}
+                {out?.audit_seq && <small className="mt-auto">Audit #{out.audit_seq}</small>}
+              </button>
+            )
+          })}
+        </div>
+      )}
       <Glass className="mb-6 overflow-hidden">
         <PanelTitle
           aside={
@@ -91,7 +162,7 @@ export function Compare({ connection }: { connection?: Connection }) {
             </div>
           }
         >
-          Query
+          {sql === request.sql ? 'Query' : 'Draft · Run Compare to update results'}
         </PanelTitle>
         <SqlEditor label="SQL to compare" value={sql} onChange={setSql} onRun={() => run(sql)} rows={5} />
       </Glass>

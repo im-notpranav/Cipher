@@ -315,7 +315,10 @@ export function Policies({ connection }: { connection?: Connection }) {
               {Object.keys(draft.column_rules).length > 0 && (
                 <small>
                   {Object.keys(draft.column_rules).length} explicit exceptions override type and label rules.
-                  Check their impact before publishing.
+                  Check their impact before publishing.{' '}
+                  {discovery.data &&
+                    Object.keys(draft.column_rules).some((k) => !columnKeys.includes(k)) &&
+                    'Some exceptions are inactive on this source. Check the column list before publishing.'}
                 </small>
               )}
               <div className="line">
@@ -370,19 +373,7 @@ export function Policies({ connection }: { connection?: Connection }) {
           <div className="mt-6 grid items-start gap-6 xl:grid-cols-12">
             <Glass className="min-w-0 overflow-hidden xl:col-span-7">
               <div className="flex flex-col gap-3 border-b hairline px-5 py-4 md:flex-row md:items-center md:justify-between">
-                <Segmented
-                  id="policy-role"
-                  label="Edit the policy for"
-                  value={role}
-                  onChange={(r) => {
-                    setRole(r)
-                    setSave({ busy: false })
-                  }}
-                  options={DATA_ROLES.map((r) => ({
-                    value: r,
-                    label: isDirty(r) ? `${ROLE_NAME[r]} •` : ROLE_NAME[r],
-                  }))}
-                />
+                <h2>Rules for {ROLE_NAME[role]}</h2>
                 <p className="text-[12px] text-ink-3">
                   <span className="text-ink-2">
                     {stored.role} v{stored.version}
@@ -585,6 +576,7 @@ export function Policies({ connection }: { connection?: Connection }) {
             <div className="flex min-w-0 flex-col gap-6 xl:sticky xl:top-6 xl:col-span-5">
               {editor && (
                 <Preview
+                  connection={connection?.id}
                   draft={draft}
                   version={stored.version}
                   valid={valid}
@@ -948,6 +940,7 @@ function AddRow({
 
 /** The draft applied to the server's synthetic example value for each column. Never real data. */
 function Preview({
+  connection,
   draft,
   version,
   valid,
@@ -959,6 +952,7 @@ function Preview({
   version: number
   valid: boolean
   columns?: string[]
+  connection?: string
   allColumns: string[]
   discoveryError?: string
 }) {
@@ -972,13 +966,13 @@ function Preview({
     data?: { columns: ResultColumn[]; rows: Cell[][] }
     error?: ApiFailure
   }>()
-  const id = `${draftKey}|${keysKey}`
+  const id = `${connection}|${draftKey}|${keysKey}`
 
   useEffect(() => {
     if (!valid || keys.length === 0) return
     let live = true
     const timer = window.setTimeout(() => {
-      api.previewPolicy({ ...draft, version }, keys).then(
+      api.previewPolicy({ ...draft, version }, keys, connection).then(
         (data) => {
           if (live) setState({ id, data })
         },

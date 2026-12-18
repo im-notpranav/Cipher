@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react'
 import {
   ColumnsIcon,
+  DotsThreeIcon,
+  UsersIcon,
   FingerprintIcon,
   ListChecksIcon,
   MagnifyingGlassIcon,
@@ -36,6 +38,7 @@ type Route =
   | 'cases'
   | 'learn'
   | 'activity'
+  | 'employees'
   | 'overview'
   | 'discovery'
   | 'console'
@@ -48,6 +51,7 @@ const NAV: { id: Route; label: string; icon: ComponentType<IconProps> }[] = [
   { id: 'desk', label: 'Workspace', icon: MagnifyingGlassIcon },
   { id: 'cases', label: 'Cases & access', icon: ListChecksIcon },
   { id: 'activity', label: 'Privacy timeline', icon: FingerprintIcon },
+  { id: 'employees', label: 'Employee permissions', icon: UsersIcon },
   { id: 'learn', label: 'How masking works', icon: ShieldCheckIcon },
   { id: 'overview', label: 'Overview', icon: SquaresFourIcon },
   { id: 'discovery', label: 'Discovery', icon: MagnifyingGlassIcon },
@@ -70,6 +74,7 @@ function allowed(user: Me, id: Route) {
       return user.sql_enabled
     case 'learn':
       return true
+    case 'employees':
     case 'compare':
       return admin
     case 'discovery':
@@ -192,13 +197,55 @@ function Shell() {
         <button onClick={() => dialog.current?.close()}>Close</button>
       </dialog>
       <Rail pinned={pinned} route={route} compact={compact} user={me!} />
-      <div className="min-w-0 flex-1 px-4 pb-16 md:px-8">
+      <nav
+        aria-label="Main"
+        className="fixed bottom-0 inset-x-0 z-40 flex border-t hairline bg-panel pb-[env(safe-area-inset-bottom)] md:hidden"
+      >
+        {NAV.filter(
+          (n) =>
+            allowed(me!, n.id) &&
+            (me?.role === 'security_admin'
+              ? ['overview', 'discovery', 'compare']
+              : ['desk', 'cases', 'learn']
+            ).includes(n.id),
+        ).map(({ id, label, icon: Icon }) => (
+          <a
+            key={id}
+            href={'#/' + id}
+            aria-label={label}
+            aria-current={route === id ? 'page' : undefined}
+            className={cx(
+              'flex flex-1 flex-col items-center gap-1 py-2 text-xs',
+              route === id ? 'text-accent' : 'text-ink-2',
+            )}
+          >
+            <Icon size={21} />
+            {{ desk: 'Workspace', learn: 'Learn', cases: 'Cases' }[id as 'desk' | 'learn' | 'cases'] ?? label}
+          </a>
+        ))}
+        <button
+          className="flex flex-1 flex-col items-center gap-1 py-2 text-xs text-ink-2"
+          onClick={() => {
+            search('')
+            dialog.current?.showModal()
+          }}
+        >
+          <DotsThreeIcon size={21} />
+          More
+        </button>
+      </nav>
+      <div className="min-w-0 flex-1 px-4 pb-28 md:pb-16 md:px-8">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3 text-sm text-ink-2">
             <button className="hidden md:block" onClick={() => collapse(!compact)}>
               {compact ? 'Expand' : 'Collapse'}
             </button>
-            <button onClick={() => dialog.current?.showModal()}>Find tools · Ctrl K</button>
+            <span className="md:hidden">
+              <LogoMark size={30} />
+            </span>
+            <button className="hidden md:block" onClick={() => dialog.current?.showModal()}>
+              Find tools · Ctrl K
+            </button>
             {pending > 0 && allowed(me!, 'cases') && (
               <a className="text-accent" href="#/cases">
                 {pending} {me?.role === 'security_admin' ? 'pending' : 'active'}
@@ -206,7 +253,12 @@ function Shell() {
             )}
           </div>
           <TopBar
-            connections={['desk', 'cases', 'learn', 'activity'].includes(route) ? [] : list}
+            connections={
+              ['cases', 'learn', 'activity', 'employees'].includes(route) ||
+              (route === 'desk' && list.length < 2)
+                ? []
+                : list
+            }
             value={connection?.id}
             onChange={setPicked}
           />
@@ -224,7 +276,7 @@ function Shell() {
               transition={{ duration: reduce ? 0 : 0.14, ease: [0.2, 0.8, 0.2, 1] }}
             >
               {route === 'learn' && <Learn />}
-              {['desk', 'cases', 'activity'].includes(route) &&
+              {['desk', 'cases', 'activity', 'employees'].includes(route) &&
                 (!work.data || work.error ? (
                   <div role="status">
                     {work.error ? (
@@ -234,11 +286,16 @@ function Shell() {
                     )}
                   </div>
                 ) : route === 'desk' ? (
-                  <Desk work={work.data} refresh={reload} />
+                  <Desk
+                    key={connection?.id ?? 'bank-sqlite'}
+                    connection={connection?.id ?? 'bank-sqlite'}
+                    work={work.data}
+                    refresh={reload}
+                  />
                 ) : route === 'cases' ? (
                   <Cases work={work.data} refresh={reload} />
                 ) : (
-                  <Activity work={work.data} refresh={reload} />
+                  <Activity adminPage={route === 'employees'} work={work.data} refresh={reload} />
                 ))}
               {route === 'overview' && <Overview connection={connection} />}
               {route === 'console' && <Console connection={connection} />}
@@ -275,27 +332,16 @@ function Rail({
   compact: boolean
   user: Me
 }) {
-  const list = useRef<HTMLUListElement>(null)
-  useEffect(() => {
-    // Phone layout: keep the active tab visible in the horizontal nav.
-    const el = list.current?.querySelector<HTMLElement>('[aria-current="page"]')
-    if (el && list.current!.scrollWidth > list.current!.clientWidth) {
-      list.current!.scrollTo({ left: el.offsetLeft - 16, behavior: 'smooth' })
-    }
-  }, [route])
   return (
     <nav
       style={{ '--rail': compact ? '82px' : '216px' } as React.CSSProperties}
       aria-label="Main"
-      className="sticky top-0 z-20 flex shrink-0 flex-col gap-4 border-b hairline bg-abyss/60 px-4 pt-4 pb-3 backdrop-blur-xl md:h-[100dvh] md:w-[var(--rail)] md:border-r md:border-b-0 md:bg-transparent md:px-5 md:pt-7 md:backdrop-blur-none"
+      className="sticky top-0 z-20 hidden md:flex overflow-y-auto shrink-0 flex-col gap-4 border-b hairline bg-abyss/60 px-4 pt-4 pb-3 backdrop-blur-xl md:h-[100dvh] md:w-[var(--rail)] md:border-r md:border-b-0 md:bg-transparent md:px-5 md:pt-7 md:backdrop-blur-none"
     >
       <div className={compact ? 'md:hidden' : ''}>
         <Wordmark />
       </div>
-      <ul
-        ref={list}
-        className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto md:mx-0 md:mt-6 md:flex-col md:overflow-visible"
-      >
+      <ul className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto md:mx-0 md:mt-6 md:flex-col md:overflow-visible">
         {NAV.filter((n) => allowed(user, n.id))
           .sort((a, b) => Number(pinned.includes(b.id)) - Number(pinned.includes(a.id)))
           .map(({ id, label, icon: Icon }) => {
@@ -350,7 +396,7 @@ function TopBar({
 }) {
   const { me } = useSession()
   return (
-    <div className="relative z-30 flex flex-wrap items-center justify-between gap-3 py-5 md:py-7">
+    <div className="relative z-30 flex flex-wrap items-center justify-between gap-3 py-3 md:py-7">
       {connections.length > 0 && value ? (
         <Segmented
           id="engine"

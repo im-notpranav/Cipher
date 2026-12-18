@@ -1,18 +1,25 @@
 """Named Saffron tasks. Only canonical references enter a SQLGlot literal."""
 
+import csv
+import io
 import os
 import re
 from collections import Counter
+from datetime import date, timedelta
 from functools import lru_cache
 from math import log
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlglot import exp
 
+from cipher.contracts import AuditAction
+
+from .auth import confirm_session
 from .data import result
 from .errors import Failure
+from .storage import database, event, policies
 
 router = APIRouter(prefix="/api/work")
 SOURCE = "bank-sqlite"
@@ -98,6 +105,9 @@ class Search(BaseModel):
     text: str = Field(default="", max_length=250)
     task: str = Field(default="auto", max_length=24)
     metric: str = Field(default="SUM", pattern="^(SUM|AVG|COUNT)$")
+    connection: str = Field(default=SOURCE, max_length=80)
+    start: date | None = None
+    end: date | None = None
     year: int | None = Field(default=None, ge=1990, le=2100)
 
 
@@ -122,13 +132,23 @@ def statement(task: str, ref: str, body: Search) -> str:
     if task == "loans":
         return f"SELECT COUNT(*) AS applications,{metric}(amt_requested_inr) AS measure FROM loan_applications"
     if task == "volume":
-        table, date = "transactions", "txn_ts"
-        month = f"SUBSTR({date},1,7)"
-        where = (
-            f" WHERE {date}>='{body.year}-01-01' AND {date}<'{body.year + 1}-01-01'"
-            if body.year
-            else ""
-        )
+        table, timestamp = "transactions", "txn_ts"
+        month = f"SUBSTR(CAST({timestamp} AS TEXT),1,7)"
+        if body.start and body.end and body.start > body.end or body.end == date.max:
+            raise Failure("INVALID_RANGE", 422)
+        bounds = []
+        if body.year:
+            bounds.extend(
+                [
+                    f"{timestamp}>='{body.year}-01-01'",
+                    f"{timestamp}<'{body.year + 1}-01-01'",
+                ]
+            )
+        if body.start:
+            bounds.append(f"{timestamp}>='{body.start.isoformat()}'")
+        if body.end:
+            bounds.append(f"{timestamp}<'{(body.end + timedelta(days=1)).isoformat()}'")
+        where = " WHERE " + " AND ".join(bounds) if bounds else ""
         return f"SELECT {month} AS month,COUNT(*) AS records FROM {table}{where} GROUP BY {month} HAVING COUNT(*)>=5 ORDER BY {month} DESC LIMIT 24"
     key = literal(ref)
     ticket = ref.startswith("TKT-")
@@ -164,6 +184,8 @@ def search(request: Request, body: Search) -> dict[str, Any]:
     prompt = REF.sub("", text).lower()
     if body.task == "auto" and re.fullmatch("[0-9]{16}", text.strip()):
         task, route = "transactions", "rules"
+    elif body.task == "auto" and ref and not prompt.strip() and actor.role == "auditor":
+        task, route = "accounts", "rules"
     elif body.task == "auto":
         task, route = (
             ("tickets", "rules")
@@ -179,15 +201,64 @@ def search(request: Request, body: Search) -> dict[str, Any]:
         if len(matches) != 1 or refs:
             raise Failure("TRANSACTION_REFERENCE_REQUIRED", 422)
         key = exp.Literal.string(matches[0]).sql(dialect="sqlite")
-        from .storage import database, policies
 
         with database(rt.path) as db:
             key_name = "transactions.txn_status"
             status = policies(db)[actor.role].resolve(
-                key_name, rt.records(db, SOURCE).get(key_name)
+                key_name, rt.records(db, body.connection).get(key_name)
             )
         suffix = ",txn_status" if status.action != "DENY" else ""
         sql = f"SELECT txn_id,txn_ts,amount_inr{suffix} FROM transactions WHERE txn_id={key} LIMIT 1"
     else:
         sql = statement(task, ref, body)
-    return dict(result(rt.query(actor, sql, SOURCE)), task=task, route=route)
+    return dict(result(rt.query(actor, sql, body.connection)), task=task, route=route)
+
+
+def _spreadsheet_cell(value: object) -> object:
+    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
+@router.post("/export")
+def export_report(request: Request, body: Search) -> Response:
+    """Re-run a named analyst report. Never accept cells or SQL from a browser."""
+    if request.state.actor.role != "analyst":
+        raise Failure("PERMISSION", 403)
+    report = search(request, body)
+    if report["task"] not in {"balances", "loans", "segments", "volume"}:
+        raise Failure("PERMISSION", 403)
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(buffer)
+    writer.writerow(
+        [
+            ("count" if body.metric == "COUNT" else body.metric.lower() + "_inr")
+            if c["name"] == "measure"
+            else c["name"]
+            for c in report["columns"]
+        ]
+    )
+    for row in report["rows"]:
+        writer.writerow([_spreadsheet_cell(v) for v in row])
+    rt = request.app.state.runtime
+    with database(rt.path, write=True) as db:
+        confirm_session(request, db)
+        if policies(db)["analyst"].version != report["policy_version"]:
+            raise Failure("VERSION_CONFLICT", 409)
+        receipt = rt.audit.append_in_transaction(
+            db,
+            event(
+                request.state.actor,
+                AuditAction.EXPORT,
+                f"{report['task']} · query {report['audit_seq']} · {len(report['rows'])} rows",
+                report["connection"],
+            ),
+        )
+    return Response(
+        buffer.getvalue().encode("utf-8-sig"),
+        media_type="text/csv",
+        headers={
+            "X-Cipher-Audit": str(receipt.seq),
+            "Content-Disposition": 'attachment; filename="cipher-report.csv"',
+        },
+    )

@@ -35,12 +35,15 @@ export function Integrity() {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   const report = fresh ?? loaded.data
+  const history = useLoad('integrity-history', () => api.audit(200), can('VIEW_AUDIT'))
+  const last = history.data?.find((e) => e.action === 'INTEGRITY_CHECK')
 
   const check = async () => {
     setBusy(true)
     setFailed(null)
     try {
       setFresh(await api.integrityCheck())
+      history.reload()
     } catch (e) {
       setFailed(e instanceof ApiFailure ? reasonText(e.error) : 'Check failed.')
     } finally {
@@ -66,7 +69,7 @@ export function Integrity() {
         kicker="Integrity"
         title={
           <>
-            The source never <em>moved</em>.
+            Source <em>integrity</em>
           </>
         }
         deck="Per table: a schema hash, the row count and an order-independent content hash. Identical data on two engines gives the same digest."
@@ -81,7 +84,11 @@ export function Integrity() {
           <ErrorNote code="INTEGRITY" text={failed} />
         </Glass>
       )}
-      {loaded.error && !fresh ? (
+      {failed ? (
+        <p role="alert" className="text-denied">
+          Check failed. Previous verification is stale.
+        </p>
+      ) : loaded.error && !fresh ? (
         <Glass>
           <ErrorNote code={loaded.error.error.reason_code} text={reasonText(loaded.error.error)} />
         </Glass>
@@ -92,6 +99,7 @@ export function Integrity() {
       ) : (
         <>
           <Glass className="mb-6 flex flex-wrap items-center gap-x-8 gap-y-3 px-5 py-4 text-[13.5px]">
+            {last && <span>Last successful check · {new Date(last.at).toLocaleString('en-IN')}</span>}
             {report.baseline_at && report.connections.length > 0 && (
               <Verdict
                 ok={report.connections.every((c) => c.tables.length === 0)}
@@ -128,8 +136,26 @@ export function Integrity() {
                 <div className="px-5 py-4">
                   <p className="kicker">Digest</p>
                   <p className="mt-1 font-mono text-[12.5px] break-all text-ink-1">{c.digest}</p>
+                  {c.row_counts && (
+                    <details className="mt-4">
+                      <summary>
+                        Rows by table ·{' '}
+                        {Object.values(c.row_counts)
+                          .reduce((a, b) => a + b, 0)
+                          .toLocaleString('en-IN')}
+                      </summary>
+                      {Object.entries(c.row_counts).map(([name, n]) => (
+                        <p className="flex justify-between py-1 text-sm" key={name}>
+                          {name}
+                          <span>{n.toLocaleString('en-IN')}</span>
+                        </p>
+                      ))}
+                    </details>
+                  )}
                   <p className="kicker mt-5">Differences</p>
-                  {c.tables.length === 0 ? (
+                  {!report.baseline_at ? (
+                    <p className="text-review">Baseline required</p>
+                  ) : c.tables.length === 0 ? (
                     <p className="mt-1 text-[13px] text-allowed">
                       None. Every table matches its fingerprint.
                     </p>

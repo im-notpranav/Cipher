@@ -144,7 +144,18 @@ export function Audit() {
                       <span className="block text-ink-1">{e.actor_id}</span>
                       <span className="text-[11.5px] text-ink-3">{e.role}</span>
                     </td>
-                    <td className="px-5 py-3 font-mono text-[12px] text-ink-2">{e.action}</td>
+                    <td className="px-5 py-3 font-mono text-[12px] text-ink-2">
+                      {e.action.replaceAll('_', ' ')}
+                      <span className="block">
+                        {e.connection} {e.policy_version && '· v' + e.policy_version}
+                      </span>
+                      {e.query_fingerprint && (
+                        <details className="max-w-72">
+                          <summary>Normalized SQL</summary>
+                          <code className="whitespace-pre-wrap break-all">{e.query_fingerprint}</code>
+                        </details>
+                      )}
+                    </td>
                     <td className="px-5 py-3">
                       <DecisionBadge decision={e.decision} />
                     </td>
@@ -153,7 +164,9 @@ export function Audit() {
                     </td>
                     <td className="px-5 py-3 text-[12px] text-ink-2">
                       {e.deny_reason ? (
-                        <span className="text-denied">{e.deny_reason}</span>
+                        <span className="text-denied">
+                          {e.deny_reason} {e.detail}
+                        </span>
                       ) : e.detail ? (
                         e.detail
                       ) : e.rules.length ? (
