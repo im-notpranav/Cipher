@@ -292,8 +292,9 @@ in-memory fakes of the contracts.
 
 - **Claude Code** (Anthropic, Claude Opus models) wrote the gateway specification tests, the API
   document, the web interface, documentation and reviews.
-- **OpenAI Codex** (CLI agent) implemented the gateway, API, CLI, discovery, adapters and audit
-  modules against those tests.
+- **OpenAI Codex** (CLI agent; mainly GPT-6.3 Astra `gpt-6.3-astra`, and GPT-6 Luna `gpt-6-luna`
+  in later sessions) implemented the gateway, API, CLI, discovery, adapters and audit modules
+  against those tests. It also contributed to the web interface, testing and code reviews.
 
 The agents' working rules are in [AGENTS.md](AGENTS.md). Their handoff notes are in
 [docs/handoff.md](docs/handoff.md) and [docs/codex/](docs/codex/). The team members directed the
