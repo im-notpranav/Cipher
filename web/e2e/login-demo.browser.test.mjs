@@ -86,6 +86,10 @@ test('presentation mode opens the right login and copies the selected example', 
 test('employee login responds to the pointer and keyboard focus', async (t) => {
   const page = await openLogin(t, false, 'no-preference')
   await page.locator('#boot').waitFor({ state: 'detached' })
+  const logo = await page.locator('[data-login-orbit]').boundingBox()
+  const form = await page.locator('form').boundingBox()
+  assert.ok(logo.x + logo.width < form.x)
+  assert.equal((await page.getByRole('heading', { level: 1 }).boundingBox()).x, form.x)
   await page.mouse.move(1000, 350, { steps: 12 })
   await page.waitForFunction(() => {
     const logo = document.querySelector('[data-login-orbit] ~ div svg')

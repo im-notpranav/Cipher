@@ -82,6 +82,7 @@ export function SignIn() {
     }
   }
 
+  const signInColumn = !Demo && 'md:ml-auto md:w-1/2 md:max-w-md'
   return (
     <div
       className="relative mx-auto w-full max-w-[960px] px-5 pt-[6vh] pb-16 md:pt-[12vh]"
@@ -99,7 +100,7 @@ export function SignIn() {
       {!Demo && (
         <div
           aria-hidden
-          className="pointer-events-none absolute top-[6vh] right-5 grid size-14 place-items-center md:top-1/2 md:w-[42%] md:h-auto md:aspect-square md:-translate-y-1/2"
+          className="pointer-events-none absolute top-[6vh] left-5 grid size-14 place-items-center md:top-1/2 md:w-[42%] md:h-auto md:aspect-square md:-translate-y-1/2"
         >
           <motion.div
             className="absolute inset-0 rounded-full bg-radial from-accent/20 to-transparent to-70% [@media(prefers-reduced-transparency:reduce)]:hidden"
@@ -129,7 +130,13 @@ export function SignIn() {
           </motion.div>
         </div>
       )}
-      <div className="flex items-center justify-between gap-3">
+      <div
+        className={cx(
+          'flex items-center justify-between gap-3',
+          signInColumn,
+          !Demo && 'h-14 pl-18 md:h-auto md:pl-0',
+        )}
+      >
         <p className="kicker text-ink-2">Employee access</p>
         {Demo && (
           <Button
@@ -144,10 +151,15 @@ export function SignIn() {
           </Button>
         )}
       </div>
-      <h1 className="mt-12 font-display text-[44px] leading-[1.05] text-ink-1 md:mt-3 md:text-[56px]">
+      <h1
+        className={cx(
+          'mt-4 font-display text-[44px] leading-[1.05] text-ink-1 md:mt-3 md:text-[56px]',
+          signInColumn,
+        )}
+      >
         Sign in to <em>Cipher</em>
       </h1>
-      <p className="mt-3 max-w-md text-[14px] leading-relaxed text-ink-2 md:w-1/2">
+      <p className={cx('mt-3 max-w-md text-[14px] leading-relaxed text-ink-2', signInColumn)}>
         Use your employee credentials and the current code from your authenticator. Demo accounts can leave
         the code blank.
       </p>
@@ -164,7 +176,7 @@ export function SignIn() {
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget)) setField(0)
         }}
-        className={Demo ? 'mt-8 grid gap-6 md:grid-cols-[1.3fr_1fr]' : 'mt-8 max-w-md md:w-1/2'}
+        className={cx('mt-8', Demo ? 'grid gap-6 md:grid-cols-[1.3fr_1fr]' : signInColumn)}
       >
         {Demo && (
           <Glass className="overflow-hidden">
